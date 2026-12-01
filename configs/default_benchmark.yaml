@@ -1,0 +1,33 @@
+seed: 42
+output_dir: outputs
+dataset:
+  tiers:
+    - EASY
+    - MEDIUM
+    - HARD
+  paired_per_edit_per_tier: 3
+  standalone_per_type_per_tier: 2
+  edit_types:
+    - VALVE_STATE_FLIP
+    - CROSSING_TYPE_SWAP
+    - CHECK_VALVE_REVERSE
+    - LINE_TYPE_SWAP
+  standalone_task_types:
+    - ISOLATION_VALVE_ID
+    - VALVE_FAULT_IMPACT
+    - SIGNAL_VS_FLUID_DISCRIMINATION
+    - CHECK_VALVE_BACKFLOW_AUDIT
+renderer:
+  scale: 2.0
+  min_width_px: 1600
+  backend: auto
+evaluation:
+  rpm: 10
+  temperature: 0.0
+  max_output_tokens: 256
+  blind_baseline_count: 32
+  models:
+    - provider: gemini
+      model_id: gemini-2.5-flash
+    - provider: openrouter
+      model_id: qwen/qwen2.5-vl-72b-instruct

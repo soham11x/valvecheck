@@ -1,0 +1,24 @@
+seed: 42
+output_dir: outputs
+dataset:
+  tiers:
+    - EASY
+  paired_per_edit_per_tier: 1
+  standalone_per_type_per_tier: 1
+  edit_types:
+    - VALVE_STATE_FLIP
+  standalone_task_types:
+    - ISOLATION_VALVE_ID
+    - SIGNAL_VS_FLUID_DISCRIMINATION
+renderer:
+  scale: 2.0
+  min_width_px: 1600
+  backend: auto
+evaluation:
+  rpm: 10
+  temperature: 0.0
+  max_output_tokens: 256
+  blind_baseline_count: 4
+  models:
+    - provider: gemini
+      model_id: gemini-2.5-flash
