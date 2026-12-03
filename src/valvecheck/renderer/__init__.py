@@ -1,13 +1,18 @@
-from valvecheck.renderer.legend import LegendRenderer
-from valvecheck.renderer.rasterizer import Rasterizer
-from valvecheck.renderer.router import OrthogonalRouter
-from valvecheck.renderer.svg_canvas import SVGCanvasBuilder
-from valvecheck.renderer.symbols import SymbolLibrary
+from valvecheck.renderer.layout import LayoutValidationError, audit
+from valvecheck.renderer.render import (
+    assemble_svg_and_rasterize,
+    publish,
+    verify_svg_agreement,
+)
+from valvecheck.renderer.symbols import SYMBOL_LIBRARY_VERSION, SYMBOL_SPECS, glyph
 
 __all__ = [
-    "OrthogonalRouter",
-    "SymbolLibrary",
-    "LegendRenderer",
-    "SVGCanvasBuilder",
-    "Rasterizer",
+    "LayoutValidationError",
+    "SYMBOL_LIBRARY_VERSION",
+    "SYMBOL_SPECS",
+    "assemble_svg_and_rasterize",
+    "audit",
+    "glyph",
+    "publish",
+    "verify_svg_agreement",
 ]

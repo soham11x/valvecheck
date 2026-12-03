@@ -8,7 +8,7 @@
 
 **Grand Finale:** December 20, 2026 (New Delhi)
 
-**Version:** 1.1.0 (Hardened Specification)
+**Version:** 4.0.0 (Graph-First Motif Pipeline Integrated)
 
 ## 1. Executive Summary & Problem Framing
 
@@ -18,15 +18,17 @@
 
 Instead of relying on AI image generators (which hallucinate geometry) or subjective human/LLM grading, ValveCheck adopts a **Graph-First Architecture**:
 
-1. Procedurally synthesizes a valid industrial plant topology as a formal `networkx` graph.
+1. Procedurally synthesizes a structurally plausible synthetic process topology as a formal `networkx` graph.
 
 2. Computes exact ground-truth answers via deterministic graph algorithms (BFS/DFS, cut-set analysis, directional flow simulation).
 
-3. Renders the graph into crisp, high-resolution, collision-free ISA-5.1 style schematics (SVG + PNG) with an embedded visual legend.
+3. Renders the graph into crisp, high-resolution, collision-free ISA/ISO-inspired schematics (SVG + PNG) with an embedded visual legend.
 
 4. Generates **Counterfactual Minimal-Edit Pairs** (identical layouts differing by a single micro-visual detail) to isolate genuine visual perception from language-model guessing.
 
 5. Benchmarks multiple frontier VLMs through a cached, schema-enforced evaluation harness and outputs structured diagnostic findings.
+
+**Scope:** Synthetic proxy for real P&IDs, not engineering-correct or HAZOP-valid. Prioritize unambiguity and verifiability over realism. The graph-first motif generator, pyDEXPI 2.0.1 semantic validation/projection, orthogonal A* layout, custom SVG renderer, font-locked `resvg-py` rasterizer, canonical v4 schemas, directed solvers, `VALVE_STATE_FLIP` counterfactual mutator, task builder, and `generate`/`validate` CLI commands are implemented; the multi-VLM evaluation harness (`evaluate`, `report`, `export-spotcheck`, `run-all`), `CROSSING_TYPE_SWAP`, and optional scan degradation remain upcoming.
 
 ### 1.2 Real-World Application & Why Errors Matter
 
@@ -46,521 +48,224 @@ P&IDs are the primary engineering blueprints used across oil & gas, chemical pro
 | ----- | ----- | ----- | 
 | **Working Implementation** | 25% | Pure Python + Dockerized single-command CLI (`valvecheck run-all`) with deterministic seeding, zero external simulator dependencies, and API response caching. | 
 | **Accuracy & Validation** | 25% | Graph-derived ground truth (zero LLM-as-a-judge), automated SVG DOM integrity tests, bounding-box overlap checks, text-only blind baseline, and manual spot-check audit log. | 
-| **Meaningful Variation** | 20% | 5 distinct reasoning task types, 3 structural complexity tiers, and 4 counterfactual minimal-edit mutation classes that flip ground truth without changing layout geometry. | 
+| **Meaningful Variation** | 20% | 5 distinct reasoning task types, 3 structural complexity tiers, and 2 initially supported counterfactual mutation classes that flip ground truth without changing layout geometry. |
 | **Originality & Engineering** | 15% | Niche industrial domain; custom Manhattan orthogonal pipe router with automated bridge-hop crossing resolution and embedded per-image legends. | 
 | **Practical Impact & Clarity** | 15% | Directly grounded in industrial safety (HAZOP/LOTO); automated diagnostic charts (Accuracy vs. Crossings, Counterfactual Flip Sensitivity, Error Taxonomy) and side-by-side failure gallery. | 
 
 ## 2. System Architecture
 
-### 2.1 High-Level Pipeline Diagram
-
-```
-                       +----------------------------+
-                       |  CLI / Config (seed, tier) |
-                       +-------------+--------------+
-                                     |
-                                     v
-+------------------------------------+-------------------------------------+
-| STAGE 1: GRAPH-FIRST TOPOLOGY & MUTATION ENGINE (src/generator/)         |
-|  - GridTopologyBuilder: Builds valid plant DAG/Multigraph on R x C grid  |
-|  - CounterfactualMutator: Clones base graph & applies 1 visual mutation  |
-+------------------------------------+-------------------------------------+
-                                     |
-                    +----------------+----------------+
-                    |                                 |
-                    v                                 v
-+------------------------------------+  +----------------------------------+
-| STAGE 2: DETERMINISTIC SOLVER      |  | STAGE 3: ORTHOGONAL RENDERER     |
-| (src/solver/)                      |  | (src/renderer/)                  |
-|  - Process-flow BFS/DFS engine     |  |  - Manhattan pipe router         |
-|  - Check-valve directionality      |  |  - Intersection detector         |
-|  - Signal vs. process separation   |  |    (Tee Dot vs. Bridge Hop)      |
-|  - Cut-set & fault simulator       |  |  - ISA-5.1 SVG symbol library    |
-|  - Produces Ground Truth + Trace   |  |  - Embedded corner legend        |
-+------------------+-----------------+  |  - SVG -> High-Res PNG (1600px+) |
-                   |                    +-----------------+----------------+
-                   |                                      |
-                   +------------------+-------------------+
-                                      |
-                                      v
-+-------------------------------------+------------------------------------+
-| STAGE 4: RENDER & TASK VALIDATOR (src/validation/ & tests/)              |
-|  - Bijection check: Every graph node/edge/valve exists in SVG DOM        |
-|  - Geometry check: Zero label-to-pipe or symbol-to-symbol collisions     |
-|  - Counterfactual check: Verify GT(base) != GT(counterfactual)           |
-+-------------------------------------+------------------------------------+
-                                      |
-                                      v
-+-------------------------------------+------------------------------------+
-| STAGE 5: VLM EVAL HARNESS & DIAGNOSTIC REPORTER (src/eval/, src/report/) |
-|  - Disk-cached API clients (Gemini, OpenRouter/Open-Weight, etc.)        |
-|  - Multimodal Run + Text-Only Blind Baseline Run                         |
-|  - Strict JSON parser & deterministic grader (Exact Match, Set F1, CFS)  |
-|  - Generates Markdown report, CSV metrics, PNG plots, Failure Gallery    |
-+--------------------------------------------------------------------------+
-
-```
-
-## 3. Repository & Directory Structure
-
-```
-valvecheck/                       # Repository root (package: valvecheck, CLI: valvecheck)
-├── Dockerfile                    # Reproducible judge environment (Python 3.11 + Cairo)
-├── docker-compose.yml            # Optional local orchestration
-├── pyproject.toml                # Package metadata, dependencies, CLI entrypoint
-├── requirements.txt              # Pinned dependencies for reproducible installs
-├── .env.example                  # Template for API keys (GEMINI_API_KEY, OPENROUTER_API_KEY, etc.)
-├── README.md                     # Setup, quickstart, architecture overview, declared models/tools
-├── SPEC.md                       # This specification document
-│
-├── configs/
-│   ├── default_benchmark.yaml    # Full benchmark generation & evaluation config
-│   └── smoke_test.yaml           # Fast 6-task end-to-end verification config
-│
-├── src/
-│   └── valvecheck/
-│       ├── __init__.py
-│       ├── cli.py                # Typer/Click CLI: generate, validate, evaluate, report, run-all
-│       ├── schemas.py            # Pydantic v2 models for Graph, Task, EvalResult, Metrics
-│       │
-│       ├── generator/
-│       │   ├── __init__.py
-│       │   ├── grid_topology.py  # Procedural plant graph builder on discrete (r, c) grid
-│       │   ├── tagger.py         # Deterministic ISA-5.1 tag allocator (TK-101, V-101, etc.)
-│       │   ├── mutator.py        # Counterfactual minimal-edit generator (4 edit classes)
-│       │   └── task_builder.py   # Synthesizes 5 distinct task types + strict prompt templates
-│       │
-│       ├── solver/
-│       │   ├── __init__.py
-│       │   ├── flow_engine.py    # Deterministic fluid-flow BFS/DFS respecting valves & check valves
-│       │   ├── fault_engine.py   # Valve stuck-closed/open & isolation cut-set solvers
-│       │   └── signal_engine.py  # Instrument signal-line vs. process-pipe graph queries
-│       │
-│       ├── renderer/
-│       │   ├── __init__.py
-│       │   ├── router.py         # Orthogonal Manhattan router & crossing/tee detector
-│       │   ├── symbols.py        # Clean SVG primitives for ISA-5.1 equipment & valves
-│       │   ├── legend.py         # Embedded visual legend box generator
-│       │   ├── svg_canvas.py     # Full SVG assembly with semantic data-* attributes
-│       │   └── rasterizer.py     # SVG -> High-res PNG via CairoSVG (300 DPI / 1600+ px)
-│       │
-│       ├── validation/
-│       │   ├── __init__.py
-│       │   ├── svg_auditor.py    # Verifies 1-to-1 graph-to-SVG bijection & zero label collisions
-│       │   └── spot_check.py     # Exports HTML/CSV sheet for manual human audit of sample tasks
-│       │
-│       ├── eval/
-│       │   ├── __init__.py
-│       │   ├── cache.py          # SQLite disk cache keyed by (model, task_id, prompt_hash)
-│       │   ├── providers.py      # Unified VLM interface (Google Gemini, OpenRouter, OpenAI-compat)
-│       │   ├── runner.py         # Batch evaluator with RPM rate-limiting, retries & blind baseline
-│       │   └── grader.py         # Deterministic JSON extraction, scoring & error classification
-│       │
-│       └── report/
-│           ├── __init__.py
-│           ├── metrics.py        # Aggregates Accuracy, F1, CFS, Blind Baseline delta
-│           ├── charts.py         # Matplotlib diagnostic plots saved as PNGs
-│           └── generator.py      # Renders final Markdown diagnostic report + failure gallery
-│
-├── tests/
-│   ├── test_solver.py            # Hand-verified unit tests for flow, check valves, tees, faults
-│   ├── test_mutator.py           # Verifies counterfactual edits flip GT while preserving layout
-│   ├── test_renderer.py          # Automated SVG DOM bijection & bounding-box collision tests
-│   └── test_grader.py            # Unit tests for JSON extraction, exact match, set F1, CFS
-│
-├── outputs/                      # Generated artifacts (sample subset committed for submission)
-│   ├── dataset/
-│   │   ├── manifest.json         # Master index of all generated tasks & pairs
-│   │   ├── tasks/                # Individual task JSON files
-│   │   ├── svg/                  # Vector source diagrams
-│   │   └── png/                  # High-resolution raster diagrams
-│   ├── eval/
-│   │   ├── cache.sqlite          # Persistent API response cache
-│   │   └── eval_results.jsonl    # Raw + graded model predictions
-│   ├── validation/
-│   │   ├── audit_report.json     # Automated renderer & solver integrity log
-│   │   └── manual_spot_check.csv # Human-verified audit of 15+ generated diagrams
-│   └── report/
-│       ├── diagnostic_report.md  # Full technical findings report
-│       ├── failure_gallery.md    # Side-by-side counterfactual failure breakdowns
-│       └── charts/               # Diagnostic plots
-│
-└── docs/
-    └── technical_writeup.md      # Hackathon submission narrative & declared models/tools
-
-```
-
-## 4. Data Models & Strict Schemas
-
-All internal contracts are enforced with **Pydantic v2** (`src/valvecheck/schemas.py`).
-
-### 4.1 Plant Graph Schema (`PlantGraph`)
-
-A `PlantGraph` is the single source of truth for both the solver and the renderer.
-
-* **Node Types (`NodeType` Enum):**
-
-  * `TANK` (`TK-1xx`): Vertical cylindrical storage vessel (source or sink).
-
-  * `PUMP` (`P-1xx`): Centrifugal pump circle with tangential discharge nozzle (active flow source).
-
-  * `REACTOR` (`R-1xx`): Pressurized vessel with rounded top/bottom domes.
-
-  * `HEAT_EXCHANGER` (`HX-1xx`): Circle with internal zig-zag coil symbol.
-
-  * `SEPARATOR` (`S-1xx`): Horizontal drum vessel.
-
-  * `SENSOR` (`PT-1xx`, `FT-1xx`, `TT-1xx`, `LT-1xx`): ISA-5.1 instrument bubble (circle with tag text inside).
-
-  * `JUNCTION` (`J-1xx`): Explicit connected pipe tee (drawn as a solid 6 px black dot; no text label needed unless referenced).
-
-* **Edge Types (`EdgeType` Enum):**
-
-  * `PROCESS_PIPE`: Solid black line (`stroke-width: 3.0px`). Carries fluid.
-
-  * `SIGNAL_LINE`: Dashed blue-slate line (`stroke: #2563EB`, `stroke-width: 2.0px`, `stroke-dasharray: 8,6`). Carries telemetry/control signals only; **never carries fluid**.
-
-* **Inline Edge Components (`InlineComponent` Enum):**
-
-  * `NONE`: Unobstructed pipe segment.
-
-  * `VALVE_OPEN` (`V-1xx`): Hollow bowtie (white interior, bold black stroke). **Fluid passes.**
-
-  * `VALVE_CLOSED` (`V-1xx`): Solid black-filled bowtie. **Fluid blocked.**
+### 2.1 Graph-First, DEXPI-Backed Pipeline
+
+`seed + resolved config -> motif instances (motifs.py / compose.py) -> DEXPI 2.0.1 EngineeringModel (dexpi/semantic.py) -> validated snapshot & projection -> constrained grid layout & A* routing (renderer/layout.py) -> custom SVG & visible-content audit (renderer/render.py) -> font-locked resvg-py PNG (2700px native + 1500px reference) -> atomic hash-verified publication -> dataset manifest + tasks`
 
-  * `CHECK_VALVE_FWD` (`CV-1xx`): Directional triangle + vertical stop bar aligned `source -> target`. **Fluid passes `source -> target` only.**
+* Ground truth comes from construction, never from image analysis, OCR, or visual inference. `*.dexpi.json` is the validated DEXPI 2.0.1 semantic authority; `dexpi/semantic.py` validates before serialization and after reload, and projects only from the reloaded model.
+* Use `networkx.MultiDiGraph` / `DiGraph` for graph queries and parallel-edge support only. Do not use NetworkX layouts for drawing.
+* Every diagram must be structurally plausible, visually representative of real P&ID challenges, and support questions with one verifiable answer. Engineering correctness, physical simulation, and HAZOP validity are outside scope.
+* Enforce structural rules in motif constructors and composition operations. Independent geometry (`layout.audit`) and visible-SVG (`render.verify_svg_agreement`) gates also reject violations before publication.
+* Publish only complete, atomically staged, hash-verified diagram bundles. Failed attempts produce deterministic retry records, not benchmark samples.
 
-  * `CHECK_VALVE_REV` (`CV-1xx`): Directional triangle + vertical stop bar aligned `target -> source`. **Fluid passes `target -> source` only.**
+### 2.2 Semantic Interchange & Rendering Boundary
 
-* **Graph Representation Invariants:**
+* **DEXPI 2.0.1 semantic authority:** `src/valvecheck/dexpi/semantic.py` constructs and validates full `EngineeringModel` instances via `pydexpi.validation.default_validator.validate` both before serialization (`*.dexpi.json`) and after round-trip reload. Manual valve states (`open`/`closed`) and process boundary roles (`source`/`sink`) are stored in referenced DEXPI `Note`s.
+* **Custom SVG renderer:** `src/valvecheck/renderer/render.py` and `src/valvecheck/renderer/symbols.py` render directly from the projected, routed graph with semantic `data-*` attributes and a compact, content-filtered graphical legend (`data-role="legend-only"`).
+* **Font-locked rasterization:** Rasterization uses `resvg-py` with system font discovery disabled (`skip_system_fonts=True`) and the exact measured TrueType font embedded in the SVG and passed explicitly to `resvg-py`, guaranteeing that measured font metrics match rendered pixels.
 
-  * `PlantGraph` is backed by a `networkx.MultiDiGraph` keyed by unique `edge_id`s so two nodes can safely hold parallel pipes or a process pipe alongside a signal line without edge overwrites.
+## 3. Module Boundaries
 
-  * **Single Inline Component per Edge:** Each edge carries at most one `InlineComponent`. Series components (e.g., a valve followed by a check valve) are modeled via an intermediate waypoint/`JUNCTION` node, guaranteeing 1-to-1 symbol placement and SVG bijection.
+All paths below are under `src/valvecheck/`:
 
-  * **Sensor Isolation:** `SENSOR` nodes (`PT-*`, `FT-*`, `TT-*`, `LT-*`) are strictly terminal instrument endpoints connected exclusively by `SIGNAL_LINE` edges; fluid never enters or transits a sensor.
+| Module | Responsibility |
+| ----- | ----- |
+| `schemas.py` | Versioned v4 canonical graph, node, port, edge, junction, jump, dataset manifest, task, eval, and audit Pydantic contracts. |
+| `generator/motifs.py` | Parameterized motif constructors emitting nodes, links, typed external interfaces, and local grid/layout hints. |
+| `generator/compose.py` | Seeded tier-aware composition across 6 topology families (`series_bypass`, `parallel_branches`, `parallel_pumps_branches`, `multi_source_train`, `nested_branch`, `multi_source_nested`). |
+| `generator/tagger.py` | Globally unique diagram-local ISA-style tags with seeded RNG stream (`{seed}/{tier}/tags`). |
+| `generator/pipeline.py` | Deterministic retry orchestration (`generate_one`), family validation (`validate_cli_family`), and multi-tier dataset generation (`generate_dataset`). |
+| `dexpi/semantic.py` | pyDEXPI 2.0.1 `EngineeringModel` construction, round-trip validation, graph projection, and motif interface binding verification. |
+| `renderer/symbols.py` | Versioned ISA/ISO-inspired SVG symbol library (`SYMBOL_LIBRARY_VERSION`), port anchors, state fills, check-valve rotations, and shared hop/underpass primitives. |
+| `renderer/layout.py` | Constrained grid placement, reserved label/legend space, orthogonal A* routing, arrow placement, and strict reference-scale geometry audit (`layout.audit`). |
+| `renderer/render.py` | Deterministic SVG assembly, visible-content DOM audit (`verify_svg_agreement`), font-locked `resvg-py` rasterization (`2700px` native + `1500px` reference), and atomic staged publication (`publish`). |
+| `generator/mutator.py`, `generator/task_builder.py` | Minimal-edit counterfactual mutations (`VALVE_STATE_FLIP`) and graph-derived task generation across all 5 reasoning task types. |
+| `solver/`, `validation/` | Directed flow (`FlowEngine`), isolation/fault (`FaultEngine`), signal discrimination (`SignalEngine`), and independent bundle/manifest/pixel-locality audits (`SVGAuditor`). |
+| `cli.py`, `eval/`, `report/` | Tier-aware CLI (`generate`, `validate`, plus evaluation/reporting scaffolding). |
 
-  * **Frozen `RoutedLayout` Contract:** Once `OrthogonalRouter` computes pixel polylines, inline symbol centers, and crossing coordinates for a base graph, those coordinates are stored in a `RoutedLayout` schema and reused verbatim by `CounterfactualMutator` so paired images remain pixel-identical outside the single mutated element.
+## 4. Canonical Graph and Artifact Contracts
 
-### 4.2 Task Record Schema (`task_{id}.json`)
+### 4.1 Semantic and Routed Graph
 
-```
-{
-  "task_id": "pid_med_0042_base",
-  "seed": 42042,
-  "pair_id": "pair_0042",
-  "pair_role": "base",
-  "edit_type": null,
-  "difficulty_tier": "MEDIUM",
-  "task_type": "FLOW_REACHABILITY",
-  "image_path": "outputs/dataset/png/pid_med_0042_base.png",
-  "svg_path": "outputs/dataset/svg/pid_med_0042_base.svg",
-  "visual_metrics": {
-    "num_equipment": 6,
-    "num_sensors": 2,
-    "num_valves_open": 3,
-    "num_valves_closed": 2,
-    "num_check_valves": 2,
-    "num_process_pipes": 9,
-    "num_signal_lines": 2,
-    "num_bridge_crossings": 3,
-    "num_connected_tees": 2,
-    "shortest_valid_hops": 4
-  },
-  "question": "Using the legend in the diagram, can process fluid travel from Pump P-101 to Reactor R-102 under the current valve and check-valve states? Ignore dashed instrument signal lines.",
-  "expected_schema": {
-    "reachable": "boolean"
-  },
-  "ground_truth": {
-    "reachable": true,
-    "valid_paths": [["P-101", "V-101", "CV-101", "HX-101", "V-104", "R-102"]],
-    "blocking_components": []
-  },
-  "reasoning_trace": "Start at P-101 -> solid process pipe through open valve V-101 -> check valve CV-101 (aligned forward) -> HX-101 -> open valve V-104 -> arrives at R-102."
-}
+`diagram_id.graph.json` contains:
 
-```
+* `schema_version`, `diagram_id`, canonical canvas dimensions and coordinate units.
+* `nodes`: stable `id`, `type`, unique `tag`, `motif_instance_id`, role, typed ports, applicable valve state/orientation, symbol variant, symbol `bbox` and separate label bounding boxes.
+* Node types cover tanks, vessels, pumps, heat exchangers, gate/check/control/relief valves, transmitters, controllers, junctions, headers, and explicit source/sink/vent boundaries. Additional demo equipment types require a defined symbol and solver mapping.
+* Valves are explicit nodes with process ports, not decorations on edges. A control valve also has a signal-input port. Pump suction and discharge are distinct ports.
+* `edges`: stable `id`, `type` (`PROCESS_PIPE` or `SIGNAL_LINE`), source/target node and port IDs, `direction` (`source_to_target`), ordered orthogonal `polyline`, arrow placement, and optional line number. Parallel edges retain separate identities.
+* `junctions`: explicit junction-node references, coordinates and incident edge IDs. A real junction splits process edges at a shared node; coordinate coincidence never creates connectivity.
+* `jumps`: crossing ID, coordinate, participating edge IDs, jumping edge, arc orientation and radius. A jump has no connectivity.
+* Explicit instrument measurement references and roles. A dashed equipment-to-transmitter sensing link is a documented synthetic signal convention, not a fluid connection.
+* Source/sink declarations, motif provenance and frozen routed-layout data sufficient to regenerate the vector drawing without solving layout again.
 
-*(Note: `valid_paths` and `blocking_components` in `ground_truth` are stored as audit metadata and solver trace evidence; the model is graded strictly against `expected_schema`.)*
+All coordinates use SVG viewBox units with origin at top-left, x rightward and y downward. Bounding boxes use `[x, y, width, height]`; polylines run from source port to target port. Raster dimensions and any degradation transform are recorded separately. Hop arcs are rendering geometry attached to the orthogonal centerline, not extra fluid paths.
 
-### 4.3 Evaluation Result Schema (`eval_results.jsonl`)
+### 4.2 Manifest
 
-```
-{
-  "task_id": "pid_med_0042_base",
-  "pair_id": "pair_0042",
-  "pair_role": "base",
-  "edit_type": null,
-  "difficulty_tier": "MEDIUM",
-  "task_type": "FLOW_REACHABILITY",
-  "model_id": "gemini-2.5-flash",
-  "prompt_mode": "multimodal",
-  "raw_response": "{\"reachable\": false}",
-  "parsed_json": {"reachable": false},
-  "parse_success": true,
-  "primary_score": 0.0,
-  "secondary_score": null,
-  "error_category": "VISUAL_BLINDNESS_VALVE",
-  "latency_ms": 1420,
-  "input_tokens": 980,
-  "output_tokens": 14,
-  "timestamp_utc": "2026-12-04T10:15:22Z"
-}
+`diagram_id.manifest.json` contains:
 
-```
+* `schema_version`, `diagram_id`, master seed, per-diagram seed and named random-stream derivation.
+* Complete resolved configuration and difficulty tier; requested and achieved equipment count, motif count, crossing count, line density, symbol-style variant, output resolution and scan-noise parameters.
+* `motifs_used`: ordered/nested instance IDs, motif names/versions, resolved parameters, interface bindings and tag assignments.
+* Generator, renderer, symbol-library, adapter (if used), dependency and font versions; configuration hash and reproducible environment identifier.
+* Canvas/PNG dimensions, minimum text size at native and 1500-pixel long-side display, routing clearances, junction/jump counts and label metrics.
+* Artifact paths and SHA-256 hashes for SVG, PNG and graph; optional import/interchange artifacts and hashes. No self-referential manifest hash.
+* Validation status/results, deterministic retry count, any equipment-count reduction with reason, and degradation seed/transform.
+* Optional counterfactual pair references and edit description.
 
-## 5. Procedural Graph & Orthogonal Rendering Engine
+Line density is total routed centerline length in the process drawing area divided by that area's size, normalized to a 1500-pixel long side (units: inverse pixels). Record process and signal contributions separately. Crossing count means non-connected geometric crossings; junctions are counted separately.
 
-Visual ambiguity is the #1 failure risk in Track 2. The layout and rendering engine enforces strict engineering invariants so that every generated diagram is **human-legible at a glance** and **provably collision-free**.
+### 4.3 Required Outputs and Dataset Integration
 
-### 5.1 Discrete Grid Coordinate System
+For each accepted diagram, write these atomically staged, hash-verified files together under `outputs/dataset/diagrams/` with stem `pid_{tier}_{seed}_{family}`:
 
-* Every diagram maps onto an $R \times C$ logical grid of equipment slots:
+* `diagram_id.svg`
+* `diagram_id.png` (`2700` px long-side native raster)
+* `diagram_id_1500.png` (`1500` px long-side reference inspection raster)
+* `diagram_id.graph.json` (`schema_version: 4`)
+* `diagram_id.dexpi.json` (validated DEXPI 2.0.1 `EngineeringModel`)
+* `diagram_id.manifest.json` (`schema_version: 4`)
 
-  * **EASY:** $2 \times 4$ grid (4–5 equipment nodes)
+A dataset-level `outputs/dataset/manifest.json` indexes per-diagram manifests and task records. Task JSON stores `task_id`, diagram/artifact references, task type, question, expected response schema, graph-derived answer, solver evidence, tier and optional pair metadata. Graphs, manifests and answers are evaluator artifacts; VLM input includes only the image, question and response instructions.
 
-  * **MEDIUM:** $3 \times 4$ grid (6–7 equipment nodes)
+## 5. Motif Composition and Structural Plausibility
 
-  * **HARD:** $4 \times 5$ grid (8–10 equipment nodes)
+### 5.1 Initial Library: Ten Parameterized Motifs
 
-* **Canvas Geometry:**
+Each function accepts explicit parameters and a seeded RNG and emits a graph fragment, typed external interfaces, local grid/layout hints, and structural constraints.
 
-  * Cell Pitch: `CELL_W = 280 px`, `CELL_H = 220 px`
+| Motif | Required contents and bindings |
+| ----- | ----- |
+| Pump train | Suction isolation valve -> pump -> discharge check valve and isolation valve; one suction and one discharge port on the pump. |
+| Control loop | Transmitter -> controller -> control valve via dashed signals; measurement reference to a process node/line and process inlet/outlet on the valve. |
+| Exchanger bypass | Split junction, exchanger branch, bypass branch with isolation valve, merge junction. |
+| Tank level/outlet | Tank or vessel, level transmitter, outlet isolation valve and explicit feed/outlet interfaces. |
+| Relief discharge | Protected process interface -> relief valve -> header, tank or explicit vent sink. |
+| Duty/standby pumps | Split/merge junctions and two pump trains with independent isolation and correctly directed checks. |
+| Mixer | Two incoming branches with isolation valves merging at an explicit tee. |
+| Splitter | One incoming branch splitting at a tee into isolated outgoing branches. |
+| Exchanger train | One or more series exchangers with inlet/outlet isolation and optional temperature instrumentation. |
+| Vessel transfer | Upstream vessel/tank, transfer pump train and downstream vessel/tank with explicit source/sink roles. |
 
-  * Outer Margins: `TOP = 90 px` (title bar), `LEFT = 80 px`, `RIGHT = 80 px`, `BOTTOM = 170 px` (dedicated strip for the embedded Legend Box so it NEVER overlaps the plant grid).
+Nested motifs retain parent/child provenance; flattening must not duplicate components or tags. Vary motif count, compatible ordering, permitted valve types/states, and tag numbers. Never randomly substitute a check or relief valve for an isolation/control role.
 
-  * Minimum PNG output width: **1600 px** (scaled cleanly from SVG at 2x rasterization).
+### 5.2 Composition Rules
 
-* **Dedicated Routing Channels:** Between every adjacent row $r$ and $r+1$ (and column $c$ and $c+1$), allocate 3 parallel sub-tracks spaced `22 px` apart. Edges are assigned unique sub-tracks to prevent overlapping parallel pipes.
+Chain motifs predominantly left-to-right. Nest branches in reserved lanes, connect only compatible interfaces, and allocate additional source/sink boundaries where a motif requires them. Every exported port is bound exactly once or represented by an explicit terminal boundary; unused decorative ports are not exposed.
 
-### 5.2 Orthogonal Manhattan Router & Crossing Resolution
+* Every pump has exactly one incoming suction process connection and one outgoing discharge process connection.
+* Check-valve orientation agrees with the directed process path.
+* Every control valve has a controller driving its signal port; control-loop motifs include the transmitter-to-controller link.
+* Every relief discharge terminates at a declared header, tank or vent. A header must itself be an explicit terminal sink or connect onward to one.
+* No dangling ports or unconnected equipment. Instruments belong to a connected measurement/control subsystem.
+* Every process edge has one direction. In the structural graph, every process component lies on a directed source-to-sink path; initial motifs form an acyclic process network.
+* Structural connectivity is checked ignoring valve closure. The operating graph may have blocked paths, which are legitimate question cases.
+* Tags are globally unique within a diagram and use a documented ISA-style prefix map: e.g. `P-101`, `TK-102`, `HX-103`, `V-305`, `CV-306`, `FCV-307`, `PSV-308`, `FT-101`, `PIC-204`. Vessel tags use a separate prefix such as `VES` to avoid confusing manual valves. Internal junctions have unique IDs/tags even if unlabeled.
 
-1. **Port Attachment:** Every equipment box exposes 4 canonical ports (`N`, `S`, `E`, `W`) at the midpoint of its bounding box.
+### 5.3 Difficulty Knobs
 
-2. **Segment Routing:** Each edge connects `port(u)` to `port(v)` via a sequence of strictly horizontal and vertical line segments (`L`, `Z`, or `U` shapes) traversing assigned routing tracks.
+Equipment count includes pumps, tanks, vessels and exchangers; excludes valves, instruments, junctions and boundary markers. Record total node count separately.
 
-3. **Inline Symbol Placement:** Valves and check valves are placed at the exact geometric midpoint of the longest unobstructed straight segment of their edge (minimum clear segment length `>= 90 px`).
+| Tier | Equipment | Target jumps | Routing density | Presentation |
+| ----- | ----- | ----- | ----- | ----- |
+| EASY | 5–7 | 0–1 | Low, generous lanes | Clean; canonical symbols; no scan degradation. |
+| MEDIUM | 8–11 | 2–4 | Moderate, more branches | Clean; approved style variants permitted. |
+| HARD | 12–15 | 5–7 | Higher within clearance limits | Optional title block, line numbers and scan degradation. |
 
-4. **Crossing & Tee Resolution (Coupled Graph-Geometry Contract):**
+All tiers use 2000–3000-pixel long-side PNGs. Configuration supplies density targets, motif counts, style and resolution independently; tiers are defaults, not permission to violate readability. Record actual achieved knobs. If a candidate is too dense, reroute or reduce equipment/motif count instead of shrinking text. Keep equipment within 5–15; reclassify a sample if reduction changes its tier, or reject it when a fixed-tier request cannot be met.
 
-   * Compute all geometric intersections between horizontal segment $H_i$ and vertical segment $V_j$.
+## 6. Layout, Symbols and Raster Rendering
 
-   * **Clearance Invariant:** Every geometric crossing $(x, y)$ must lie at least `>= 45 px` away from any pipe bend, equipment port, or inline valve/check-valve center; if violated, the router shifts the edge onto an alternate routing sub-track or rejects the candidate layout.
+### 6.1 Constrained Grid Layout
 
-   * **Case A (Logical `JUNCTION` node):** Render a solid black circle (`r = 6.5 px`, `fill="#000000"`, `data-kind="junction"`) at the intersection point. Both paths merge cleanly.
+* Place motif blocks and their nodes on a grid with roughly left-to-right process flow, using local hints and reserved branch/instrument lanes.
+* Route process and signal centerlines orthogonally using fixed lanes or grid A* with deterministic tie-breaking. No NetworkX drawing layouts.
+* Treat symbol bounds, label boxes, legend/title blocks and their clearance margins as routing obstacles. Only declared port entry/exit corridors may intersect their own symbol boundary.
+* Reserve label lanes before routing; route labels and lines jointly through deterministic retries. Text inside its own instrument bubble is intentional; other label/symbol and label/line overlap is prohibited.
+* At a 1500-pixel long-side reference display, require at least 6 px between unrelated parallel line strokes and at least 4 px label-to-line/symbol clearance. Keep hops, arrows and junction dots clear of bends, labels and symbols, with clearance at least their own footprint plus 4 px.
+* Reject coincident unrelated segments, near-touching endpoints, unresolved tangencies and crossings with insufficient room for an unmistakable marker.
 
-   * **Case B (Non-connected crossing):** Split the vertical segment $V_j$ around the intersection $(x, y)$ by $\pm 10\text{ px}$ and insert a semicircular SVG arc (`A 10 10 0 0 1 x (y+10)`, `data-kind="crossing" data-type="BRIDGE_HOP"`) hopping cleanly over $H_i$.
+### 6.2 Dataset-Wide Visual Contract
 
-   * **Counterfactual Crossing Coupling (`CROSSING_TYPE_SWAP`):** `OrthogonalRouter` runs *before* `CROSSING_TYPE_SWAP` mutation and records every valid process-pipe crossing `(edge_a_id, edge_b_id, x, y)` in `RoutedLayout`. To mutate **Hop → Tee**, `CounterfactualMutator` inserts a logical `JUNCTION` node at the exact frozen coordinate `(x, y)`, splits `edge_a` and `edge_b` in `PlantGraph` at that junction, and instructs the renderer to draw a solid black dot instead of the hop arc—leaving every other pixel on the canvas bit-for-bit unchanged. To mutate **Tee → Hop**, a 4-way orthogonal `JUNCTION` is merged back into two non-connected crossing edges at the same `(x, y)`.
+* Solid lines are process pipes; dashed lines are signals. Color is optional reinforcement, never the only differentiator.
+* Every process edge has a visible arrowhead aligned source-to-target. Arrowheads indicate the allowed direction even when a valve blocks flow; no bidirectional pipe semantics. Signal arrows show sensing/control direction.
+* Every non-connected line crossing, including signal/process crossings, has a line jump (hop arc). The jumping straight segment is replaced by an arc; do not draw an intact straight segment through the hop.
+* A filled dot denotes a real graph junction only. Process and signal networks never join at a crossing. There are no unmarked crossings.
+* Use our own ISA/ISO-inspired symbols for tank, vessel, pump, heat exchanger, gate/check/control/relief valves and instrument bubbles. These are a synthetic convention, not a claim of standards certification.
+* Manual open/closed valve state is visibly encoded and explained in the legend. Control/relief valves also expose any solver-relevant state explicitly; do not infer automatic physical behavior or pressure thresholds.
+* Style variants may change approved outlines/strokes but never direction, state, connection or line-type meanings. Use a consistent variant within each diagram and record it.
+* Every image has a reserved, bordered LEGEND explaining every symbol/state used, arrows, solid/dashed lines, dots and jumps. Symbol recognition is not the tested skill.
 
-   * **Invariant:** Two pipes NEVER meet at a 4-way cross without either an explicit solid dot (connected) or a bridge hop (disconnected).
+### 6.3 Resolution and Readability
 
-### 5.3 ISA-5.1 Visual Symbol Standards (Zero Ambiguity)
+Write SVG directly from the routed graph using our symbol library, with stable semantic IDs/attributes for nodes, edges, labels, ports, arrows, junctions and hops, and the measured TrueType font embedded inline. Rasterize using font-locked `resvg-py` (`skip_system_fonts=True`, passing the exact measured TrueType font file) at a `2700` px long-side native resolution plus a `1500` px long-side reference inspection raster; pixel dimensions, not a DPI label alone, determine acceptance.
 
-| Component | Visual Design | Tag Format | Semantic SVG Attributes | 
-| ----- | ----- | ----- | ----- | 
-| **Storage Tank** | Vertical rectangle with elliptical caps (`64×86 px`), light slate fill (`#F8FAFC`), `2.5 px` black stroke | `TK-101` | `data-kind="node" data-type="TANK" data-tag="TK-101"` | 
-| **Pump** | Circle (`r = 26 px`) + triangular base stand + top-right discharge stub | `P-101` | `data-kind="node" data-type="PUMP" data-tag="P-101"` | 
-| **Reactor** | Tall rounded capsule (`60×90 px`) with subtle internal agitator symbol | `R-101` | `data-kind="node" data-type="REACTOR" data-tag="R-101"` | 
-| **Heat Exchanger** | Circle (`r = 28 px`) with internal `M`-shaped coil polyline | `HX-101` | `data-kind="node" data-type="HEAT_EXCHANGER" data-tag="HX-101"` | 
-| **Separator** | Horizontal rounded drum (`88×48 px`), light slate fill (`#F8FAFC`), `2.5 px` black stroke + internal vertical baffle line | `S-101` | `data-kind="node" data-type="SEPARATOR" data-tag="S-101"` | 
-| **Instrument Sensor** | Crisp circle (`r = 22 px`), blue-tinted border (`#1E40AF`), centered tag | `PT-101` | `data-kind="node" data-type="SENSOR" data-tag="PT-101"` | 
-| **Connected Tee (Junction)** | Solid black dot (`r = 6.5 px`, `#000000`) at pipe intersection | *(unlabeled unless queried)* | `data-kind="junction" data-tag="J-101"` | 
-| **Bridge Crossing (Hop)** | Semicircular arc (`r = 10 px`) hopping vertical segment over horizontal segment | — | `data-kind="crossing" data-type="BRIDGE_HOP"` | 
-| **Open Valve** | Two opposing triangles meeting at center (`34×22 px`), **pure white fill (`#FFFFFF`)**, `2.5 px` black outline | `V-101` (14 px bold above/beside) | `data-kind="component" data-type="VALVE_OPEN" data-tag="V-101"` | 
-| **Closed Valve** | Identical bowtie geometry (`34×22 px`), **solid black fill (`#000000`)** | `V-102` | `data-kind="component" data-type="VALVE_CLOSED" data-tag="V-102"` | 
-| **Check Valve** | Filled directional triangle (`20×18 px`) pointing into a thick `3.5 px` perpendicular stop bar | `CV-101` | `data-kind="component" data-type="CHECK_VALVE" data-dir="E"` | 
-| **Process Pipe** | Solid `#0F172A` line, `3.0 px` width | — | `data-kind="edge" data-type="PROCESS_PIPE"` | 
-| **Signal Line** | Dashed `#2563EB` line (`8,6`), `2.0 px` width | — | `data-kind="edge" data-type="SIGNAL_LINE"` | 
+Tag and legend text must be at least 15 px tall at native output and at least 12 px at a 1500-pixel long-side downsample. Choose native font sizes accordingly and check actual font metrics and rendered readability. Keep labels non-overlapping and all task-relevant marks traceable at that reference size. Increase space or reduce node count rather than shrinking text.
 
-### 5.4 Mandatory Embedded Legend Box
+Optional HARD-tier scan effects are seeded blur, noise and slight rotation applied after clean rendering. Keep the SVG and graph in canonical coordinates; record the canonical-to-PNG transform and degradation parameters, pad to prevent clipping, and recheck the final image at 1500 px. Reject degradation that obscures tags, states, arrowheads, dashes, dots or hops. Optional clean PNGs may be retained as audit artifacts.
 
-Every single generated diagram includes a clean, bordered **Legend Box** anchored along the bottom strip of the canvas depicting:
+## 7. Deterministic Questions and Counterfactuals
 
-1. Open Valve (Hollow Bowtie = Flow Allowed, Either Direction)
+### 7.1 Solver and Task Semantics
 
-2. Closed Valve (Solid Black Bowtie = Flow Blocked)
+Build the traversable graph from directed process edges only, excluding signal nodes/edges and blocking traversal through closed valves. Open valves permit passage only along the displayed direction. Pumps do not create extra edges or imply reverse flow. Signals never change valve state unless a question explicitly specifies a visible state change.
 
-3. Check Valve (Triangle + Bar = One-Way Flow in Arrow Direction Only)
+| Task type | Exact question contract | Response |
+| ----- | ----- | ----- |
+| `FLOW_REACHABILITY` | Can the named source reach the named target under displayed directions and states? | `reachable: boolean` |
+| `ISOLATION_VALVE_ID` | For an initially reachable source/target, return all currently open manual isolation valves whose individual closure alone disconnects them. This is not an unspecified minimum-cut choice. | `critical_valves: sorted tag set` |
+| `VALVE_FAULT_IMPACT` | Force one named valve closed; return all reachable members of an explicitly stated target-equipment set from the named source. | `reachable_vessels: sorted tag set` |
+| `SIGNAL_VS_FLUID_DISCRIMINATION` | Return tags joined to the named node by one solid process edge, considering either endpoint and ignoring valve state; exclude dashed edges. Inline valves are nodes and therefore may be neighbors. | `pipe_connected_tags: sorted tag set` |
+| `DIRECTED_PATH_AUDIT` | Is the supplied ordered node-tag sequence a traversable process path, with a directed process edge between each consecutive pair? | `path_valid: boolean` |
 
-4. Process Pipe (Solid Black Line = Carries Fluid, Bidirectional Unless Gated)
+Specify target sets, direction rules, valve-state assumptions and empty-set meaning in templates. Questions must have one deterministic answer; multiple paths are allowed when they lead to the same requested answer. Solver traces are audit metadata, not additional model-output requirements.
 
-5. Instrument Signal Line (Dashed Blue Line = Data Only, No Fluid)
+### 7.2 Minimal-Edit Pairs
 
-6. Connected Tee (Solid Black Dot = Pipes Joined) vs. Crossing (Semicircle Hop = Pipes Not Connected)
+Initially support `VALVE_STATE_FLIP` and `CROSSING_TYPE_SWAP`. Freeze all layout, tags, legend content and random presentation choices across each pair. Include both relevant states/crossing conventions in the shared legend.
 
-*Rationale:* Embedding the legend guarantees **sufficient image evidence** on every sample and eliminates any argument that a model failed due to unfamiliar industry conventions.
+* Valve-state flips modify one eligible manual valve's state and its visual mark.
+* Crossing swaps apply only to eligible process/process crossings: hop-to-dot inserts a junction and splits both directed edges; dot-to-hop reconnects two explicitly paired through-paths. Preserve existing direction markers and geometry outside the crossing patch.
+* Both graphs must still satisfy every plausibility and ambiguity rule, including pump port counts and source-to-sink connectivity. Reject invalid edits or edits that do not change the task answer.
+* Require identical image dimensions and pixel differences confined to the declared edit region. For degraded pairs, use identical noise/transforms and account for blur/rotation in that region.
+* Reverse-check-valve and process/signal-type swaps are excluded from initial support because arbitrary swaps can violate the new direction/control contracts.
 
-## 6. Task Taxonomy, Complexity Scaling & Counterfactual Pairs
+## 8. Acceptance and Reproducibility
 
-### 6.1 Five Distinct Task Families
+### 8.1 Generation-Time Gates
 
-To achieve genuine **Meaningful Variation (20%)**, tasks test five distinct visual-logical operations rather than reworded templates:
+1. **Construction:** Validate motif interfaces, pump degrees, controller links, relief destinations, unique tags and directed source-to-sink structure before routing.
+2. **Geometry:** Verify ports, orthogonal routes, all intersections, dot/jump connectivity agreement, non-overlapping labels, lane clearance and unobstructed arrowheads.
+3. **Render agreement:** Audit semantic SVG elements against graph IDs, symbols, states, directions and junction/jump records. Legend examples are identified separately from graph elements.
+4. **Final-image readability:** Verify dimensions/text metrics, reference-scale clearance and final degradation checks. Use human spot-checks to assess actual legibility; geometry checks alone do not prove it. Image checks can reject artifacts but never create ground truth.
+5. **Tasks/pairs:** Independently recompute answers, enforce template preconditions and pair answer changes, and check pixel-diff locality.
+6. **Publication:** Verify artifact references/hashes and publish only bundles that pass every applicable gate.
 
-1. **`FLOW_REACHABILITY` (Multi-Hop Traversal + Valve/Check-Valve Gating)**
+Use bounded deterministic retries, recording rejection reasons and reductions. Exhausted attempts fail explicitly instead of silently relaxing any invariant.
 
-   * *Question:* "Can process fluid flow from `{source}` to `{target}` under the current valve and check-valve states? Ignore dashed signal lines."
+### 8.2 Seed Contract
 
-   * *Output JSON:* `{"reachable": bool}`
+Same seed plus the same resolved configuration, input graph (if imported), versioned code/assets and pinned environment produces the same diagram and serialized artifacts. The seed alone cannot override changes in configuration or renderer versions.
 
-   * *Visual Skill Tested:* End-to-end path tracing across bridge hops, tee dots, open/closed bowties, and check-valve direction.
+Derive separate deterministic RNG streams for motif selection, parameters/tags, layout retries, style and degradation from the master seed and stable diagram index. Use stable IDs, sorted serialization and deterministic traversal/tie-breaking; avoid random UUIDs, wall-clock timestamps and filesystem-order dependence in reproducible artifacts. Record operational timestamps outside hashed diagram artifacts.
 
-2. **`ISOLATION_VALVE_ID` (LOTO Safety Cut-Set Identification)**
+Pin CairoSVG/Cairo, fonts and dependencies in the canonical Docker environment. Byte-identical PNG reproduction is guaranteed within that environment; cross-backend outputs require separate provenance and are not accepted as canonical substitutes.
 
-   * *Question:* "Process fluid currently flows from `{source}` to `{target}`. List the exact tag(s) of every single open valve whose closure alone would completely block all flow from `{source}` to `{target}` (single-valve cut-set)."
+### 8.3 Verification Plan
 
-   * *Output JSON:* `{"critical_valves": ["V-101", ...]}`
-
-   * *Visual Skill Tested:* Distinguishing parallel bypass loops from single-point bottlenecks (articulation edges).
-
-3. **`VALVE_FAULT_IMPACT` (Hypothetical State-Change Simulation)**
-
-   * *Question:* "Suppose valve `{fault_valve}` fails completely CLOSED (while all other valves remain as drawn). Which downstream storage/process vessels (`TK-*`, `R-*`, `HX-*`, `S-*`) can still receive process fluid from `{source}`?"
-
-   * *Output JSON:* `{"reachable_vessels": ["R-101", ...]}`
-
-   * *Visual Skill Tested:* Combining visual perception of the current state with counterfactual graph traversal.
-
-4. **`SIGNAL_VS_FLUID_DISCRIMINATION` (Line-Style Filtering)**
-
-   * *Question:* "Which equipment tags are directly connected to `{target_node}` via a **solid process pipe** (excluding dashed instrument signal lines)?"
-
-   * *Output JSON:* `{"pipe_connected_tags": ["P-101", "HX-101"]}`
-
-   * *Visual Skill Tested:* Separating solid process lines from dashed signal lines in dense regions where both terminate on the same vessel.
-
-5. **`CHECK_VALVE_BACKFLOW_AUDIT` (Directionality Safety Audit)**
-
-   * *Question:* "If backpressure occurs at `{downstream_vessel}`, can fluid flow backward to `{upstream_source}`, or is reverse flow blocked by closed valves / check valves?"
-
-   * *Output JSON:* `{"backflow_possible": bool, "blocking_tags": ["CV-101", ...]}`
-
-   * *Visual Skill Tested:* Reading exact triangle orientation on check valves under reverse traversal.
-
-### 6.2 Three Complexity Tiers
-
-| Parameter | EASY | MEDIUM | HARD | 
-| ----- | ----- | ----- | ----- | 
-| Grid Size ($R \times C$) | $2 \times 4$ | $3 \times 4$ | $4 \times 5$ | 
-| Equipment Vessels | 4–5 | 6–7 | 8–10 | 
-| Instrument Sensors + Signal Lines | 1 | 2–3 | 4–5 | 
-| Valves (Open + Closed) | 2–3 | 4–6 | 6–9 | 
-| Check Valves | 1 | 2 | 3–4 | 
-| Bridge Crossings (Target) | 0–1 | 2–3 | 4–7 | 
-| Connected Tees | 0–1 | 1–2 | 2–4 | 
-
-### 6.3 Counterfactual Minimal-Edit Pairs (Core Diagnostic Innovation)
-
-All counterfactual pairs use the **`FLOW_REACHABILITY`** task (`{"reachable": bool}`) so **Counterfactual Flip Sensitivity (CFS)** and **Stubbornness Rate** are directly comparable across all 4 edit classes on an identical binary metric.
-
-For every base task generated in the counterfactual suite, `CounterfactualMutator` produces a paired image from the **frozen `RoutedLayout`** (exact same node coordinates, pipe routing, label positions, and question text), altering **one single visual cue**:
-
-1. **`VALVE_STATE_FLIP`:** Toggle one critical valve on the active path between `VALVE_OPEN` (hollow) and `VALVE_CLOSED` (solid black).
-
-2. **`CROSSING_TYPE_SWAP`:** Convert one critical non-connected `BRIDGE_HOP` into a `CONNECTED_TEE` dot (or vice versa) at the exact frozen intersection coordinate `(x, y)`, creating or severing a valid flow path without moving any pipe segment.
-
-3. **`CHECK_VALVE_REVERSE`:** Flip the orientation of one check valve (`CHECK_VALVE_FWD` $\leftrightarrow$ `CHECK_VALVE_REV`).
-
-4. **`LINE_TYPE_SWAP`:** Convert a single solid `PROCESS_PIPE` on the critical path into a dashed `SIGNAL_LINE` (or vice versa), flipping fluid reachability while keeping geometry identical.
-
-**Strict Acceptance Filter:** A counterfactual pair `(base, edited)` is ONLY accepted into the dataset if:
-
-$$
-GT(\text{base}) \neq GT(\text{edited})
-$$
-
-
-This mathematically guarantees that any model outputting the same answer on both images failed to perceive the visual edit.
-
-### 6.4 Recommended Benchmark Dataset Size
-
-* **Total Benchmark Set:** **96 verified tasks** — strictly balanced across all 3 difficulty tiers (**32 EASY, 32 MEDIUM, 32 HARD**), fast to run on free-tier APIs, and statistically clean for diagnostic charts:
-
-  * **36 Base + 36 Counterfactual Paired Tasks = 72 paired `FLOW_REACHABILITY` tasks:**
-
-    * **9 pairs per edit class** across the 4 edit classes (`VALVE_STATE_FLIP`, `CROSSING_TYPE_SWAP`, `CHECK_VALVE_REVERSE`, `LINE_TYPE_SWAP`).
-
-    * Exactly **3 EASY, 3 MEDIUM, 3 HARD pairs** per edit class (24 EASY, 24 MEDIUM, 24 HARD paired tasks).
-
-  * **24 Standalone Multi-Type Tasks:**
-
-    * **6 tasks per task type** across `ISOLATION_VALVE_ID`, `VALVE_FAULT_IMPACT`, `SIGNAL_VS_FLUID_DISCRIMINATION`, and `CHECK_VALVE_BACKFLOW_AUDIT`.
-
-    * Exactly **2 EASY, 2 MEDIUM, 2 HARD** per task type (8 EASY, 8 MEDIUM, 8 HARD standalone tasks).
-
-## 7. Deterministic Ground-Truth Solver
-
-Located in `src/valvecheck/solver/`, the solver operates strictly on the `PlantGraph` object (`networkx.MultiDiGraph`) with zero dependence on rendered images or external LLMs.
-
-### 7.1 Traversal Rules
-
-1. **Construct effective directed fluid graph $G_{\text{fluid}}$:**
-
-   * Ignore all `SIGNAL_LINE` edges and all `SENSOR` nodes completely (sensors are terminal telemetry endpoints and never conduct fluid).
-
-   * **Unambiguous Directionality Invariant:** Every unobstructed `PROCESS_PIPE` (`inline_component == NONE`) and every `VALVE_OPEN` edge is strictly **bidirectional** — add both $(u \to v)$ and $(v \to u)$ to $G_{\text{fluid}}$ (fluid flows along the pressure gradient from the queried `source` to `target`). **Only** `VALVE_CLOSED` (omit edge completely) and `CHECK_VALVE_FWD` ($u \to v$ only) / `CHECK_VALVE_REV` ($v \to u$ only) restrict traversal. This exact rule is printed in the embedded legend.
-
-2. **Reachability (`FLOW_REACHABILITY`):** Run standard BFS from `source` on $G_{\text{fluid}}$; `reachable = (target in visited)`.
-
-3. **Single-Valve Cut-Set (`ISOLATION_VALVE_ID`):** Precondition: `target` is initially reachable from `source`. For each `VALVE_OPEN` edge $e$ in $G_{\text{fluid}}$, temporarily remove $e$ and re-run BFS. If `target` becomes unreachable, add `e.tag` to `critical_valves` (returned sorted).
-
-4. **Fault Impact (`VALVE_FAULT_IMPACT`):** Temporarily toggle `fault_valve` to `VALVE_CLOSED` in $G_{\text{fluid}}$, run BFS from `source`, and return sorted list of reachable vessel tags (`TANK`, `REACTOR`, `HEAT_EXCHANGER`, `SEPARATOR`; excluding `source`, `PUMP`, `JUNCTION`, and `SENSOR` nodes).
-
-5. **Signal vs. Fluid Discrimination (`SIGNAL_VS_FLUID_DISCRIMINATION`):** Return the sorted list of equipment tags directly connected to `target_node` by a `PROCESS_PIPE` edge (traversing through any intermediate `JUNCTION` nodes along solid pipes is excluded — strictly 1-hop direct pipe neighbors, or explicitly generated without intermediate junctions on the queried node so "directly connected" has zero ambiguity).
-
-6. **Backflow Audit (`CHECK_VALVE_BACKFLOW_AUDIT`):** Run BFS starting from `downstream_vessel` toward `upstream_source` on $G_{\text{fluid}}$ (respecting check-valve directions, which naturally block reverse traversal).
-   * If `upstream_source in visited`: `backflow_possible = true`, `blocking_tags = []`.
-   * If `upstream_source not in visited`: `backflow_possible = false`, and `blocking_tags` is the sorted set of every `VALVE_CLOSED` and opposing `CHECK_VALVE` located on any simple undirected `PROCESS_PIPE` path between `downstream_vessel` and `upstream_source`. *(Task generator enforces at most 2 simple undirected process paths between the queried pair so `blocking_tags` stays concise and human-auditable.)*
-
-## 8. Independent Validation & Quality Assurance (25% Weight)
-
-To satisfy the hackathon's requirement to *"explain how reference answers are established and validated independently of the model being evaluated"*, ValveCheck implements a **4-Layer Validation Protocol**:
-
-### Layer 1: Solver Unit Tests (`tests/test_solver.py`)
-
-* 15+ hand-designed miniature P&ID graphs with manually proven answers covering:
-
-  * Parallel bypass around a closed valve (should remain reachable).
-
-  * Series open + closed valve (must be blocked).
-
-  * Forward vs. reverse check valve under normal flow and backflow.
-
-  * Connected tee dot vs. non-connected crossing (fluid must NOT leak across a bridge hop).
-
-  * Dashed signal line bridging two isolated vessels (fluid must NOT flow across signal lines).
-
-### Layer 2: Automated Renderer Integrity & Collision Audit (`src/validation/svg_auditor.py`)
-
-Runs automatically on **100% of generated diagrams** during pipeline execution:
-
-1. **Graph-to-SVG Bijection Test:** Parses each output `.svg` using `xml.etree.ElementTree` and asserts:
-
-   * Every equipment node tag in `PlantGraph` appears in an SVG `<g data-kind="node">` element.
-
-   * Every valve tag and state (`VALVE_OPEN` vs `VALVE_CLOSED`) matches the SVG `fill` color (`#FFFFFF` vs `#000000`).
-
-   * Every check valve and its arrow orientation attribute matches the graph edge direction.
-
-   * Every `BRIDGE_HOP` crossing contains an SVG `<path>` arc command (`A`) and no tee circle; every `CONNECTED_TEE` contains a `<circle>` element.
-
-2. **Bounding-Box Collision Test:** Computes axis-aligned bounding boxes (AABBs) for all text labels, equipment boxes, valve symbols, and legend box. Asserts **zero overlaps** between any text label and any pipe segment or symbol. If any generated candidate fails collision checks, the generator rejects that layout and re-routes deterministically.
-
-3. **Counterfactual Pixel-Diff Locality Test:** For every `(base, edited)` counterfactual pair, compares the rasterized PNGs (`Pillow` / `numpy`) and asserts identical canvas dimensions and that all differing pixels are strictly confined to the bounding box of the single mutated element (valve symbol, check-valve arrow, crossing/tee point, or toggled pipe segment), guaranteeing zero accidental layout shifts.
-
-### Layer 3: Visual Necessity Verification (Text-Only Blind Baseline)
-
-* Run at least 2 evaluated models on a **32-task stratified subset** (16 paired `FLOW_REACHABILITY` tasks + 16 standalone tasks across the other 4 task types, evenly balanced across EASY / MEDIUM / HARD) in **`text_only` mode** (identical prompt, **no image attached**).
-
-* Expected outcome: Accuracy collapses to near random guessing ($\approx 50\%$ on binary reachability, $\approx 0\%$ on multi-tag identification).
-
-* This mathematically proves the benchmark cannot be solved via textual heuristics or memorization.
-
-### Layer 4: Manual Human Spot-Check Log (`outputs/validation/manual_spot_check.csv`)
-
-* Run `valvecheck export-spotcheck --count 15` to generate an HTML review gallery + CSV checklist of 15 randomly sampled tasks (5 Easy, 5 Medium, 5 Hard, including counterfactual pairs).
-
-* Manually inspect each PNG image, solve the question by eye using only the image and legend, and verify 100% agreement with `ground_truth`. Commit the signed CSV log as validation evidence.
+* Hand-verified motif/solver cases for series and parallel paths, blocked valves, directed checks, controller links, relief sinks, hop/dot semantics and signal exclusion.
+* Seeded generation across all tiers, all ten motifs and approved variants, including deliberately dense candidates that must be reduced or rejected.
+* Graph/manifest schema round trips, semantic SVG agreement, crossing/clearance audits and reproducible artifact hashes.
+* Counterfactual answer-change and pixel-locality tests.
+* At least 15 human-reviewed diagrams, stratified across tiers and pairs, inspected at a 1500-pixel long side with recorded tag/trace readability and answer agreement.
+* A stratified text-only baseline to measure language-only guessing; report observed results without assuming chance performance.
 
 ## 9. Multi-VLM Evaluation Harness & Diagnostic Metrics
 
@@ -590,13 +295,13 @@ The harness supports pluggable API providers (`src/eval/providers.py`) so it run
 
 * **System Prompt:**
 
-  > "You are an industrial process engineer auditing a Piping & Instrumentation Diagram (P&ID). Rely strictly on the visual diagram and its embedded legend. Respond ONLY with a valid JSON object matching the requested schema. Do not include markdown fences or commentary outside the JSON."
+  > "You are solving a synthetic P&ID visual reasoning task. Follow the directed-flow conventions without inferring physical behavior beyond the legend. Rely strictly on the visual diagram and its embedded legend. Respond ONLY with a valid JSON object matching the requested schema. Do not include markdown fences or commentary outside the JSON."
 
 * **Decoding Parameters:** `temperature = 0.0`, `max_output_tokens = 256` (or `512` if testing optional chain-of-thought reasoning field `"reasoning"` inside JSON).
 
 * **Caching & Resilience:**
 
-  * Every response is cached in `outputs/eval/cache.sqlite` keyed by `sha256(model_id + task_id + prompt_mode + prompt_text)`.
+  * Every response is cached in `outputs/eval/cache.sqlite` keyed by `sha256(provider + model_id + model_parameters + task_id + image_hash + prompt_mode + prompt_text + schema_version)`.
 
   * Re-running `evaluate` skips completed calls automatically.
 
@@ -614,9 +319,9 @@ The harness supports pluggable API providers (`src/eval/providers.py`) so it run
 | `ISOLATION_VALVE_ID` | Set F1 on `critical_valves` (`[0.0, 1.0]`) | Exact Set Match (`0.0` / `1.0`) |
 | `VALVE_FAULT_IMPACT` | Set F1 on `reachable_vessels` (`[0.0, 1.0]`) | Exact Set Match (`0.0` / `1.0`) |
 | `SIGNAL_VS_FLUID_DISCRIMINATION` | Set F1 on `pipe_connected_tags` (`[0.0, 1.0]`) | Exact Set Match (`0.0` / `1.0`) |
-| `CHECK_VALVE_BACKFLOW_AUDIT` | Binary Exact Match on `backflow_possible` (`0.0` / `1.0`) | Set F1 on `blocking_tags` (`[0.0, 1.0]`) |
+| `DIRECTED_PATH_AUDIT` | Binary Exact Match on `path_valid` (`0.0` / `1.0`) | `null` |
 
-1. **Binary Exact Match (for `FLOW_REACHABILITY` & `CHECK_VALVE_BACKFLOW_AUDIT`):**
+1. **Binary Exact Match (for `FLOW_REACHABILITY` & `DIRECTED_PATH_AUDIT`):**
    
 
    $$
@@ -667,9 +372,9 @@ Each failed prediction (`primary_score < 1.0`) is assigned exactly one diagnosti
 
 3. `VISUAL_BLINDNESS_CROSSING`: Task belongs to a `CROSSING_TYPE_SWAP` counterfactual pair where the model produced identical predictions on both `base` and `edit` (confused bridge hop with tee dot).
 
-4. `VISUAL_BLINDNESS_DIRECTION`: Task belongs to a `CHECK_VALVE_REVERSE` counterfactual pair with identical predictions, OR failed `CHECK_VALVE_BACKFLOW_AUDIT`.
+4. `VISUAL_BLINDNESS_DIRECTION`: Failed `DIRECTED_PATH_AUDIT`.
 
-5. `SIGNAL_FLUID_CONFUSION`: Task belongs to a `LINE_TYPE_SWAP` counterfactual pair with identical predictions, OR failed `SIGNAL_VS_FLUID_DISCRIMINATION`, OR predicted any `SENSOR` / signal-only tag as fluid-connected.
+5. `SIGNAL_FLUID_CONFUSION`: Failed `SIGNAL_VS_FLUID_DISCRIMINATION`, OR predicted any `SENSOR` / signal-only tag as fluid-connected.
 
 6. `MULTI_HOP_REASONING_ERROR`: All remaining failures (e.g., non-paired multi-hop traversal, cut-set identification, or paired tasks where the model flipped its answer in the wrong direction).
 
@@ -691,215 +396,51 @@ Running `valvecheck report` automatically builds `outputs/report/`:
 
    * `fig1_accuracy_by_difficulty.png`: Grouped bar/line chart showing accuracy collapse from EASY → MEDIUM → HARD across models.
 
-   * `fig2_counterfactual_sensitivity.png`: Heatmap or grouped bar chart of CFS across the 4 edit types (`VALVE_STATE_FLIP`, `CROSSING_TYPE_SWAP`, `CHECK_VALVE_REVERSE`, `LINE_TYPE_SWAP`).
+   * `fig2_counterfactual_sensitivity.png`: Heatmap or grouped bar chart of CFS across supported edit types (`VALVE_STATE_FLIP`, `CROSSING_TYPE_SWAP`).
 
    * `fig3_accuracy_vs_crossings.png`: Accuracy drop-off curve as the number of pipe crossings increases ($0 \to 7$).
 
-   * `fig4_multimodal_vs_blind.png`: Side-by-side comparison proving visual grounding vs. text-only chance performance.
+   * `fig4_multimodal_vs_blind.png`: Side-by-side comparison comparing image-conditioned and text-only performance.
 
 3. **`failure_gallery.md`:**
 
    * Automatically selects 4–6 dramatic failure cases (especially counterfactual pairs where a frontier VLM answered identically on both images) with embedded image paths, ground truth, and exact model outputs—ready to drop straight into Demo Day slides.
 
-## 11. CLI Interface & Dockerization
+## 11. CLI and Configuration
 
-### 11.1 CLI Commands (`src/valvecheck/cli.py`)
+Implemented commands (`generate`, `validate`) and upcoming evaluation/reporting commands:
 
-```
-# 1. Generate dataset (deterministic from seed)
-valvecheck generate --config configs/default_benchmark.yaml --seed 42
-
-# 2. Run automated SVG bijection, collision, and solver validation
+```bash
+valvecheck generate --config configs/default_benchmark.yaml --seed 42 --tier medium --count 10 --output outputs/dataset
+valvecheck generate --tier hard --seed 42 --family nested_branch --output outputs/dataset --no-overwrite
 valvecheck validate --dataset outputs/dataset/manifest.json
-
-# 3. Export 15-sample human spot-check sheet
 valvecheck export-spotcheck --dataset outputs/dataset/manifest.json --count 15
-
-# 4. Run multi-VLM evaluation harness (+ blind text-only baseline)
 valvecheck evaluate --config configs/default_benchmark.yaml --include-blind-baseline
-
-# 5. Generate diagnostic charts, failure gallery, and Markdown report
 valvecheck report --results outputs/eval/eval_results.jsonl
-
-# One-shot end-to-end pipeline run (used in Demo Video & Judge verification)
 valvecheck run-all --config configs/smoke_test.yaml --seed 42
-
 ```
 
-### 11.2 Docker Environment Specification (`Dockerfile`)
+`--tier` accepts `easy`, `medium`, `hard`, and `all`; `--count` sets diagrams per tier; `--family` selects a specific composition family validated against the requested tier(s). Explicit CLI values override config values. Invalid ranges or incompatible tier/family combinations fail clearly.
 
-Judges evaluate pipelines in a standardized Docker environment. The Dockerfile installs system libraries required for `cairosvg` (`libcairo2`, `libpango-1.0-0`, `fonts-dejavu-core`) so font metrics and PNG rendering are **bit-for-bit identical** across Linux, macOS, and Windows hosts.
+Canonical dependencies include NetworkX for graph algorithms, Pydantic for contracts, pyDEXPI for DEXPI 2.0.1 semantic validation/serialization, `resvg-py` (font-locked) for PNG rasterization, Pillow for font-metric measurement and image checks, and Typer/YAML for orchestration. Pin the rendering toolchain and fonts in Docker.
 
-```
-FROM python:3.11-slim
+## 12. Implementation Sequence
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libcairo2 \
-    libpango-1.0-0 \
-    libgdk-pixbuf-2.0-0 \
-    fonts-dejavu-core \
-    && rm -rf /var/lib/apt/lists/*
+1. Define versioned graph/manifest schemas, explicit valve nodes, ports, directed solver semantics and the pyDEXPI mapping boundary.
+2. Implement the ten motifs, seeded composition and generation-time structural rules.
+3. Implement grid layout, label reservations, orthogonal routing, symbols, crossing resolution, SVG and CairoSVG output.
+4. Add per-diagram exports, deterministic retries, tier configuration and artifact reproduction checks.
+5. Adapt tasks, valid counterfactuals, validators and evaluation/report artifact references.
+6. Complete tier/style/degradation verification, human readability review, README and CLI documentation.
 
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+Each step must satisfy its applicable Section 8 acceptance gates before publishing benchmark artifacts.
 
-COPY . .
-RUN pip install --no-cache-dir -e .
+## 13. Deliverables and Documentation
 
-ENTRYPOINT ["valvecheck"]
-CMD ["--help"]
-
-```
-
-### 11.3 Core Python Dependencies (`requirements.txt`) & Cross-Platform Rasterization
-
-* **Cross-Platform Rasterizer Strategy (`src/valvecheck/renderer/rasterizer.py`):**
-  * **Canonical Backend (Linux / Docker):** `cairosvg>=2.7.1` (renders bit-for-bit identical 2x PNGs inside the judge Docker image using `libcairo2` + `fonts-dejavu-core`).
-  * **Automatic Local Fallback (Windows / non-Cairo hosts):** `resvg-py>=0.2` (pure-Rust wheel with zero external OS DLL requirements). If `cairosvg` cannot load `libcairo` on a developer's Windows machine, `rasterizer.py` falls back seamlessly to `resvg-py` with a warning, while final submission artifacts are always generated inside Docker via `cairosvg`.
-
-* `networkx>=3.3` — Graph modeling (`MultiDiGraph`) & BFS/DFS traversal
-
-* `pydantic>=2.9` — Strict data & schema validation
-
-* `svgwrite>=1.4.3` — Deterministic vector SVG rendering
-
-* `cairosvg>=2.7.1` — Canonical high-resolution SVG-to-PNG rasterization (Linux/Docker)
-
-* `resvg-py>=0.2` — Zero-DLL cross-platform SVG-to-PNG fallback for local Windows development
-
-* `Pillow>=10.4` — Image verification & optional side-by-side gallery stitching
-
-* `matplotlib>=3.9` — Diagnostic report plots
-
-* `typer>=0.12` & `rich>=13.9` — Clean CLI & live progress tables
-
-* `pyyaml>=6.0` — Configuration management
-
-* `google-genai>=1.0` & `openai>=1.50` — Unified API clients (Gemini + OpenAI-compatible OpenRouter endpoints)
-
-* `pytest>=8.3` — Automated test suite
-
-## 12. 5-Day Execution Roadmap (Dec 1 – Dec 6, 2026)
-
-| Day | Date | Engineering Milestone | Verification Gate (Definition of Done) | 
-| ----- | ----- | ----- | ----- | 
-| **Day 1** | **Tue, Dec 1** | Repo scaffolding, Pydantic schemas, `GridTopologyBuilder`, `FlowEngine`, `FaultEngine`, and `SignalEngine`. | `pytest tests/test_solver.py` passes 100% on 15+ hand-crafted P&ID logic cases. | 
-| **Day 2** | **Wed, Dec 2** | `OrthogonalRouter`, ISA-5.1 SVG symbol library, bridge-hop vs. tee-dot crossing resolver, embedded legend, and `CairoSVG` PNG rasterizer. | Generate 10 sample PNGs across Easy/Med/Hard; visually inspect for crispness and zero overlapping text. | 
-| **Day 3** | **Thu, Dec 3** | `CounterfactualMutator` (all 4 edit classes), `TaskBuilder` (all 5 task types), `SVGAuditor` bijection/collision validator, and `Dockerfile`. | `valvecheck generate` + `valvecheck validate` runs cleanly inside Docker with 0 collisions and 100% `GT(base) != GT(edit)`. | 
-| **Day 4** | **Fri, Dec 4** | VLM Evaluation Harness (`cache.py`, `providers.py`, `runner.py`, `grader.py`). Run full 96-task benchmark + 32-task blind baseline across 3–4 VLMs. Complete 15-task manual spot-check log. | `eval_results.jsonl` populated with cached responses; manual spot-check achieves 15/15 (100%) agreement. | 
-| **Day 5** | **Sat, Dec 5** | `DiagnosticReporter` (charts, error taxonomy, failure gallery), `README.md`, `docs/technical_writeup.md`, and clean end-to-end dry run. | `valvecheck run-all` executes cleanly from scratch; all 4 diagnostic charts and `diagnostic_report.md` reviewed. | 
-| **Day 6** | **Sun, Dec 6** | Record 3–4 min end-to-end Walkthrough Demo Video, package all 5 deliverables, verify GitHub repo & upload on Hack2skill portal well before deadline. | Complete submission uploaded and verified. | 
-
-## 13. Final Submission Checklist (Innodata Track 2 Deliverables)
-
-* \[ \] **1. Runnable Source Code:** Clean Git repository with `Dockerfile`, `requirements.txt`, `README.md`, and single-command CLI execution (`valvecheck run-all`).
-
-* \[ \] **2. Sample Outputs:** Committed inspectable subset of generated P&ID PNGs, SVGs, task JSONs (including counterfactual pairs), and full model evaluation findings (`outputs/report/diagnostic_report.md`).
-
-* \[ \] **3. Validation Evidence:**
-
-  * `pytest` unit test execution log (`tests/`).
-
-  * Automated `outputs/validation/audit_report.json` (100% SVG bijection & 0 label collisions).
-
-  * Text-only blind baseline results proving visual necessity.
-
-  * Signed `outputs/validation/manual_spot_check.csv` (15 manually verified tasks + notes on any rendering bugs caught and fixed).
-
-* \[ \] **4. Technical Explanation (`docs/technical_writeup.md`):**
-
-  * Industrial safety motivation (HAZOP / LOTO) and why micro-visual errors matter.
-
-  * Graph-First architecture, orthogonal routing design, and counterfactual pairing strategy.
-
-  * Explicit declaration of every AI model, API provider, coding tool, and Python library used.
-
-  * Structured diagnostic findings on where frontier VLMs succeed and where they fail.
-
-* \[ \] **5. Walkthrough Demo Video (3–4 min):**
-
-  * Live terminal execution showing `valvecheck` generating a fresh seeded P&ID + counterfactual pair.
-
-  * Automated validation checks passing.
-
-  * Live VLM evaluation run showing a frontier model failing on a single-valve or bridge-hop flip.
-
-  * Quick tour of the final diagnostic charts and leaderboard.
-
-
-## 14. High-Level Module Implementation Reference
-
-> **Code Style Convention:** All source code and configuration files in this repository are intentionally written with **zero inline comments**. Every module's architectural role, class contract, and high-level implementation plan is documented here as the single source of truth.
-
-### 14.1 Root Configuration & Packaging
-
-* **`pyproject.toml` & `requirements.txt`:** Configures `setuptools` packaging under `src/`, registers the `valvecheck` console entrypoint (`valvecheck.cli:app`), configures `pytest` discovery, and pins all runtime/dev dependencies including `cairosvg` (canonical Linux/Docker rasterizer) and `resvg-py` (zero-DLL Windows fallback).
-* **`Dockerfile` & `docker-compose.yml`:** Builds a reproducible `python:3.11-slim` image with `libcairo2`, `libpango-1.0-0`, `libgdk-pixbuf-2.0-0`, and `fonts-dejavu-core` for bit-for-bit identical PNG rendering across hosts.
-* **`configs/default_benchmark.yaml` & `configs/smoke_test.yaml`:** Declarative run configurations controlling deterministic seeds, tier counts (96-task full benchmark vs. fast smoke test), renderer scaling/backend, VLM providers, RPM limits, and blind baseline stratification.
-* **`.env.example` & `.gitignore`:** Declares required provider API key environment variables (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`) and excludes caches, virtualenvs, and SQLite response caches from version control.
-
-### 14.2 Core Package (`src/valvecheck/`)
-
-* **`schemas.py`:** Defines all Pydantic v2 data contracts and enums shared across pipeline stages:
-  * **Domain Enums:** `NodeType`, `EdgeType`, `InlineComponent`, `DifficultyTier`, `TaskType`, `EditType`, `PairRole`, `ErrorCategory`.
-  * **Geometry & Layout Models:** `Point2D`, `BoundingBox`, `CrossingPoint`, `RoutedEdge`, `RoutedLayout` (stores frozen node positions, polylines, crossings, and AABBs).
-  * **Graph & Dataset Models:** `PlantNode`, `PlantEdge`, `PlantGraph`, `VisualMetrics`, `TaskRecord`, `DatasetManifest`.
-  * **Evaluation & Audit Models:** `EvalResult`, `AuditIssue`, `AuditReport`.
-* **`cli.py`:** Implements the `typer` CLI entrypoint (`valvecheck`) exposing 6 subcommands: `generate`, `validate`, `export-spotcheck`, `evaluate` (with `--include-blind-baseline`, `--rpm`, `--dry-run`, `--max-calls`), `report`, and `run-all`.
-
-### 14.3 Topology, Tagging & Counterfactual Generation (`src/valvecheck/generator/`)
-
-* **`tagger.py` (`TagAllocator`):** Deterministically allocates ISA-5.1 equipment, sensor, junction, and inline component tags (`TK-101`, `P-101`, `R-101`, `HX-101`, `S-101`, `PT-101`, `J-101`, `V-101`, `CV-101`) using monotonic per-prefix counters starting at `101`.
-* **`grid_topology.py` (`GridTopologyBuilder`):** Seeded procedural plant builder (`random.Random(seed)`) that places vessels, pumps, sensors, and junctions on discrete `(r, c)` grid slots according to `DifficultyTier` (`2×4`, `3×4`, `4×5`), connects process pipes with inline valves/check valves (at most one inline component per edge), and attaches terminal `SENSOR` nodes via `SIGNAL_LINE` edges.
-* **`mutator.py` (`CounterfactualMutator`):** Clones a routed base `PlantGraph` (preserving its frozen `RoutedLayout`) and applies one of 4 minimal visual mutations (`VALVE_STATE_FLIP`, `CROSSING_TYPE_SWAP`, `CHECK_VALVE_REVERSE`, `LINE_TYPE_SWAP`). For `CROSSING_TYPE_SWAP`, splits or merges edges at the exact frozen geometric intersection `(x, y)` recorded in `RoutedLayout`. Accepts a mutation only when the deterministic solver confirms `GT(base) != GT(edit)`.
-* **`task_builder.py` (`TaskBuilder`):** Pairs a `PlantGraph` with one of the 5 `TaskType`s, computes `VisualMetrics`, queries the deterministic solver engines for `ground_truth` and `reasoning_trace`, formats the standardized prompt and `expected_schema`, and emits a validated `TaskRecord`.
-
-### 14.4 Deterministic Ground-Truth Solver (`src/valvecheck/solver/`)
-
-* **`flow_engine.py` (`FlowEngine`):**
-  * `build_fluid_graph`: Converts `PlantGraph` into a directed `networkx.MultiDiGraph` containing only traversable `PROCESS_PIPE` edges (omitting `SIGNAL_LINE`s, `SENSOR` nodes, and `VALVE_CLOSED` edges; adding bidirectional edges for unobstructed/open pipes and single-direction edges for `CHECK_VALVE_FWD`/`CHECK_VALVE_REV`).
-  * `is_reachable` & `shortest_valid_path`: Runs BFS on $G_{\text{fluid}}$ to compute exact reachability and shortest tag sequence for reasoning traces.
-  * `audit_backflow`: Runs reverse BFS from `downstream_tag` to `upstream_tag` and enumerates all `VALVE_CLOSED` and opposing `CHECK_VALVE` tags on simple undirected process paths when backflow is blocked.
-* **`fault_engine.py` (`FaultEngine`):**
-  * `find_isolation_valves`: Iterates over all `VALVE_OPEN` edges, temporarily removes each from $G_{\text{fluid}}$, and checks whether `target_tag` becomes unreachable to compute the exact single-valve cut-set (`ISOLATION_VALVE_ID`).
-  * `simulate_valve_stuck_closed`: Forces `fault_valve_tag` to `VALVE_CLOSED`, runs BFS from `source_tag`, and returns sorted reachable vessel tags (`VALVE_FAULT_IMPACT`).
-* **`signal_engine.py` (`SignalEngine`):**
-  * `direct_process_neighbors` & `direct_signal_neighbors`: Returns sorted 1-hop neighbors connected via `PROCESS_PIPE` vs. `SIGNAL_LINE` to solve `SIGNAL_VS_FLUID_DISCRIMINATION` and detect `SIGNAL_FLUID_CONFUSION` errors.
-
-### 14.5 Orthogonal Routing & ISA-5.1 Renderer (`src/valvecheck/renderer/`)
-
-* **`router.py` (`OrthogonalRouter`):** Maps logical `(r, c)` coordinates onto canvas pixels (`CELL_W=280`, `CELL_H=220`, dedicated title and bottom legend margins), assigns edges to non-overlapping routing sub-tracks (`-22, 0, +22 px`), computes `L`/`Z`/`U` Manhattan polylines between canonical `N`/`S`/`E`/`W` ports, places inline symbols at midpoints of clear segments (`>= 90 px`), detects all `H`/`V` intersections enforcing `>= 45 px` clearance from bends/ports/symbols, and returns a frozen `RoutedLayout`.
-* **`symbols.py` (`SymbolLibrary`):** Generates semantic ISA-5.1 SVG `<g>` primitives (`data-kind`, `data-type`, `data-tag`, `data-dir`) for `TANK`, `PUMP`, `REACTOR`, `HEAT_EXCHANGER`, `SEPARATOR`, `SENSOR`, `VALVE_OPEN`, `VALVE_CLOSED`, `CHECK_VALVE`, and `JUNCTION` dots.
-* **`legend.py` (`LegendRenderer`):** Renders the mandatory bottom-strip bordered Legend Box documenting all 6 visual conventions (open/closed valves, check valves, bidirectional solid process pipes, dashed blue signal lines, connected tee dots vs. semicircular bridge hops).
-* **`svg_canvas.py` (`SVGCanvasBuilder`):** Assembles the complete `svgwrite.Drawing` from `PlantGraph` and `RoutedLayout`, rendering process pipes, dashed signal lines, bridge-hop SVG arcs (`A 10 10 ...`), junction dots, equipment symbols, inline valves/check valves, tags, title bar, and embedded legend.
-* **`rasterizer.py` (`Rasterizer`):** Converts `.svg` files into high-resolution (2x scale, `>= 1600 px` wide) `.png` images using `cairosvg` as the canonical Linux/Docker backend with automatic `resvg-py` fallback on Windows hosts lacking `libcairo`.
-
-### 14.6 Independent Validation & QA (`src/valvecheck/validation/`)
-
-* **`svg_auditor.py` (`SVGAuditor`):** Implements automated Layer 2 validation across 100% of generated diagrams:
-  * `audit_bijection`: Parses SVG XML to verify 1-to-1 correspondence between `PlantGraph` nodes/valves/check-valves/crossings and SVG `data-*` elements, fill colors, and arrow directions.
-  * `audit_collisions`: Checks pairwise AABB intersections across `RoutedLayout.bounding_boxes` to guarantee zero label-to-pipe or symbol-to-symbol overlaps.
-  * `audit_counterfactual_locality`: Computes pixel diffs between `base.png` and `edit.png` to verify identical dimensions and that all changed pixels are strictly confined to the single mutated element.
-  * `run_audit`: Runs all checks over `manifest.json` and emits `AuditReport` (`outputs/validation/audit_report.json`).
-* **`spot_check.py` (`SpotCheckExporter`):** Samples a stratified subset of tasks (default 15 across tiers and pairs) and exports an interactive HTML visual review gallery alongside a CSV audit log (`outputs/validation/manual_spot_check.csv`) for Layer 4 human verification.
-
-### 14.7 Multi-VLM Evaluation Harness (`src/valvecheck/eval/`)
-
-* **`cache.py` (`ResponseCache`):** SQLite-backed persistent disk cache (`outputs/eval/cache.sqlite`) keyed by `sha256(model_id + task_id + prompt_mode + prompt_text)` to eliminate redundant API calls across reruns.
-* **`providers.py` (`VLMProvider`, `create_provider`):** Abstract VLM provider interface and factory unifying Google Gemini (`google-genai`) and OpenRouter / OpenAI-compatible vision endpoints (`openai`) for both multimodal (image + text) and blind (`text_only`) requests.
-* **`runner.py` (`EvalRunner`):** Orchestrates batch evaluation over `manifest.json` with configurable `--rpm` throttling, exponential backoff on HTTP 429/503, `--dry-run` / `--max-calls` guardrails, cache lookups, stratified blind baseline execution, and streaming writes to `outputs/eval/eval_results.jsonl`.
-* **`grader.py` (`DeterministicGrader`):** Extracts and validates strict JSON responses (`parse_json`), computes `primary_score` and `secondary_score` according to the Section 9.3 contract (`score_prediction`), and assigns deterministic error categories using the Section 9.4 precedence order (`classify_error`).
-
-### 14.8 Diagnostic Reporting & Visualization (`src/valvecheck/report/`)
-
-* **`metrics.py` (`MetricsAggregator`):** Aggregates `eval_results.jsonl` into per-model leaderboards, per-tier accuracy, per-task-type breakdowns, Counterfactual Flip Sensitivity (CFS), Stubbornness Rate, and Visual Gain over Blind Baseline ($\Delta_{\text{vis}}$).
-* **`charts.py` (`ChartBuilder`):** Uses `matplotlib` to render the 4 diagnostic plots into `outputs/report/charts/` (`fig1_accuracy_by_difficulty.png`, `fig2_counterfactual_sensitivity.png`, `fig3_accuracy_vs_crossings.png`, `fig4_multimodal_vs_blind.png`).
-* **`generator.py` (`ReportGenerator`):** Compiles aggregated metrics, charts, and dramatic side-by-side counterfactual failure cases into `outputs/report/diagnostic_report.md` and `outputs/report/failure_gallery.md`.
-
-### 14.9 Automated Test Suite (`tests/`)
-
-* **`test_solver.py`:** Hand-verified unit tests covering flow reachability, parallel bypass loops, series valves, check-valve forward/reverse/backflow gating, connected tee vs. bridge-hop isolation, and signal-line exclusion.
-* **`test_mutator.py`:** Verifies all 4 counterfactual edit classes flip `ground_truth` while preserving frozen `RoutedLayout` coordinates.
-* **`test_renderer.py`:** Exercises `OrthogonalRouter`, `SVGCanvasBuilder`, `Rasterizer`, and `SVGAuditor` bijection/collision/locality checks.
-* **`test_grader.py`:** Verifies JSON parsing edge cases, Exact Match, Set F1 (including empty-set edge case), CFS, Stubbornness Rate, and error-category precedence.
+* Modular implementation with `motifs.py`, `compose.py`, `tagger.py`, `pipeline.py`, `dexpi/semantic.py`, `layout.py`, `symbols.py`, and `render.py`.
+* Seeded tier-aware CLI (`valvecheck generate`, `valvecheck validate`) and pinned reproducible environment.
+* Per-diagram SVG, high-resolution PNG (`2700px` native + `1500px` reference), canonical v4 ground-truth graph JSON, validated DEXPI 2.0.1 JSON, and manifest JSON.
+* Representative samples spanning motifs, tiers and supported counterfactuals, with validation evidence.
+* README explicitly stating: **“ValveCheck generates a synthetic proxy for real P&IDs. Diagrams are structurally plausible reasoning benchmarks, not engineering-correct or HAZOP-valid designs.”**
+* README documenting generation/reproduction commands, visual conventions, difficulty knobs, schema/artifact meanings, pyDEXPI's semantic role and readability constraints.
+* Evaluation reports, blind-baseline findings and failure galleries linked to the versioned dataset artifacts.

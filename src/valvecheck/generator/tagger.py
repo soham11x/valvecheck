@@ -1,15 +1,32 @@
+"""Deterministic diagram-local ISA-style tag allocator."""
 from __future__ import annotations
 
-from valvecheck.schemas import InlineComponent, NodeType
+import random
+from typing import Iterable
+
+from valvecheck.generator.motifs import PREFIX
 
 
 class TagAllocator:
-    def __init__(self, start_index: int = 101) -> None:
-        self.start_index = start_index
-        self._counters: dict[str, int] = {}
+    """Allocates globally unique diagram-local ISA tags using a seeded RNG stream."""
 
-    def allocate_node_tag(self, node_type: NodeType, sensor_prefix: str = "PT") -> str:
-        raise NotImplementedError
+    def __init__(
+        self,
+        seed: int,
+        tier: str,
+        extra_prefixes: Iterable[str] = (),
+    ) -> None:
+        self.stream_name = f"{seed}/{tier}/tags"
+        rng = random.Random(self.stream_name)
+        all_prefixes = set(PREFIX.values()) | {p for p in extra_prefixes if p}
+        self._counters: dict[str, int] = {
+            p: rng.randrange(101, 700) for p in sorted(all_prefixes)
+        }
 
-    def allocate_component_tag(self, component: InlineComponent) -> str | None:
-        raise NotImplementedError
+    def allocate(self, node_type: str, tag_prefix: str | None = None) -> str:
+        prefix = tag_prefix or PREFIX[node_type]
+        if prefix not in self._counters:
+            self._counters[prefix] = 101
+        num = self._counters[prefix]
+        self._counters[prefix] = num + 1
+        return f"{prefix}-{num}"

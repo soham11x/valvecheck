@@ -1,3 +1,4 @@
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -7,6 +8,35 @@ dist/
 build/
 .venv/
 venv/
-.env
 .pytest_cache/
-outputs/eval/cache.sqlite
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Generated outputs & caches (keep directory .gitkeep files)
+outputs/dataset/*
+!outputs/dataset/.gitkeep
+outputs/eval/*
+!outputs/eval/.gitkeep
+outputs/report/*
+!outputs/report/.gitkeep
+!outputs/report/charts/
+outputs/report/charts/*
+!outputs/report/charts/.gitkeep
+outputs/validation/*
+!outputs/validation/.gitkeep
+*.sqlite
+*.sqlite3
+
+# OS & IDEs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

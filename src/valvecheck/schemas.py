@@ -4,17 +4,35 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class NodeType(str, Enum):
-    TANK = "TANK"
-    PUMP = "PUMP"
-    REACTOR = "REACTOR"
-    HEAT_EXCHANGER = "HEAT_EXCHANGER"
-    SEPARATOR = "SEPARATOR"
-    SENSOR = "SENSOR"
-    JUNCTION = "JUNCTION"
+    TANK = "tank"
+    VESSEL = "vessel"
+    PUMP = "pump"
+    EXCHANGER = "exchanger"
+    GATE = "gate"
+    BALL = "ball"
+    CHECK = "check"
+    CONTROL = "control"
+    RELIEF = "relief"
+    VENT = "vent"
+    LEVEL = "level"
+    FLOW = "flow"
+    TEMPERATURE = "temperature"
+    PRESSURE = "pressure"
+    CONTROLLER = "controller"
+    JUNCTION = "junction"
+
+
+EQUIPMENT_NODE_TYPES: frozenset[str] = frozenset({"tank", "vessel", "pump", "exchanger"})
+MANUAL_VALVE_TYPES: frozenset[str] = frozenset({"gate", "ball"})
+STATEFUL_VALVE_TYPES: frozenset[str] = frozenset({"gate", "ball", "control", "relief"})
+VALVE_NODE_TYPES: frozenset[str] = frozenset({"gate", "ball", "check", "control", "relief"})
+INSTRUMENT_NODE_TYPES: frozenset[str] = frozenset(
+    {"level", "flow", "temperature", "pressure", "controller"}
+)
 
 
 class EdgeType(str, Enum):
@@ -22,12 +40,9 @@ class EdgeType(str, Enum):
     SIGNAL_LINE = "SIGNAL_LINE"
 
 
-class InlineComponent(str, Enum):
-    NONE = "NONE"
-    VALVE_OPEN = "VALVE_OPEN"
-    VALVE_CLOSED = "VALVE_CLOSED"
-    CHECK_VALVE_FWD = "CHECK_VALVE_FWD"
-    CHECK_VALVE_REV = "CHECK_VALVE_REV"
+class ValveState(str, Enum):
+    OPEN = "open"
+    CLOSED = "closed"
 
 
 class DifficultyTier(str, Enum):
@@ -41,14 +56,12 @@ class TaskType(str, Enum):
     ISOLATION_VALVE_ID = "ISOLATION_VALVE_ID"
     VALVE_FAULT_IMPACT = "VALVE_FAULT_IMPACT"
     SIGNAL_VS_FLUID_DISCRIMINATION = "SIGNAL_VS_FLUID_DISCRIMINATION"
-    CHECK_VALVE_BACKFLOW_AUDIT = "CHECK_VALVE_BACKFLOW_AUDIT"
+    DIRECTED_PATH_AUDIT = "DIRECTED_PATH_AUDIT"
 
 
 class EditType(str, Enum):
     VALVE_STATE_FLIP = "VALVE_STATE_FLIP"
     CROSSING_TYPE_SWAP = "CROSSING_TYPE_SWAP"
-    CHECK_VALVE_REVERSE = "CHECK_VALVE_REVERSE"
-    LINE_TYPE_SWAP = "LINE_TYPE_SWAP"
 
 
 class PairRole(str, Enum):
@@ -66,91 +79,109 @@ class ErrorCategory(str, Enum):
     MULTI_HOP_REASONING_ERROR = "MULTI_HOP_REASONING_ERROR"
 
 
-class Point2D(BaseModel):
-    x: float
-    y: float
+class PortSpec(BaseModel):
+    type: str
+    role: str
+    position: list[float]
 
 
-class BoundingBox(BaseModel):
-    x_min: float
-    y_min: float
-    x_max: float
-    y_max: float
-    kind: str
-    ref_id: str
+class GraphNode(BaseModel):
+    model_config = ConfigDict(extra="allow")
 
-
-class PlantNode(BaseModel):
-    node_id: str
+    id: str
     tag: str
-    node_type: NodeType
-    grid_row: int
-    grid_col: int
-    pixel_pos: Point2D | None = None
+    type: str
+    dexpi_type: str | None = None
+    motif_instance_id: int | None = None
+    role: str = ""
+    state: str | None = None
+    orientation: str | None = None
+    boundary: str | None = None
+    center: list[float] = Field(default_factory=list)
+    bbox: list[float] = Field(default_factory=list)
+    label_bbox: list[float] | None = None
+    ports: dict[str, PortSpec] = Field(default_factory=dict)
 
 
-class PlantEdge(BaseModel):
-    edge_id: str
+class ArrowSpec(BaseModel):
+    position: list[float]
+    rotation: float
+    segment_index: int
+
+
+class GraphEdge(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    type: EdgeType
     source: str
     target: str
-    edge_type: EdgeType
-    inline_component: InlineComponent = InlineComponent.NONE
-    component_tag: str | None = None
+    source_node: str | None = None
+    target_node: str | None = None
     source_port: str | None = None
     target_port: str | None = None
+    direction: str = "source_to_target"
+    role: str = ""
+    polyline: list[list[float]] = Field(default_factory=list)
+    arrow: ArrowSpec | None = None
 
 
-class CrossingPoint(BaseModel):
-    crossing_id: str
-    horizontal_edge_id: str
-    vertical_edge_id: str
-    point: Point2D
-    is_connected_tee: bool = False
-    junction_node_id: str | None = None
+class JunctionRecord(BaseModel):
+    node: str
+    position: list[float]
+    radius: float
+    edges: list[str]
 
 
-class RoutedEdge(BaseModel):
-    edge_id: str
-    waypoints: list[Point2D]
-    component_center: Point2D | None = None
-    component_orientation: str | None = None
+class JumpRecord(BaseModel):
+    id: str
+    position: list[float]
+    edges: list[str]
+    jumping_edge: str
+    orientation: str = "vertical"
+    radius: float
+    gap_half: float
 
 
-class RoutedLayout(BaseModel):
-    canvas_width: int
-    canvas_height: int
-    node_positions: dict[str, Point2D] = Field(default_factory=dict)
-    routed_edges: dict[str, RoutedEdge] = Field(default_factory=dict)
-    crossings: list[CrossingPoint] = Field(default_factory=list)
-    bounding_boxes: list[BoundingBox] = Field(default_factory=list)
+class CanonicalGraph(BaseModel):
+    """Pydantic contract matching the canonical v4 *.graph.json format."""
+
+    model_config = ConfigDict(extra="allow")
+
+    schema_version: int = 4
+    diagram_id: str | None = None
+    semantic_source: str | None = None
+    nodes: list[GraphNode] = Field(default_factory=list)
+    edges: list[GraphEdge] = Field(default_factory=list)
+    source: str | None = None
+    sources: list[str] = Field(default_factory=list)
+    sinks: list[str] = Field(default_factory=list)
+    viewBox: list[float] = Field(default_factory=list)
+    drawing_height: float | None = None
+    legend_y: float | None = None
+    font_size: float | None = None
+    composition: dict[str, Any] = Field(default_factory=dict)
+    junctions: list[JunctionRecord] = Field(default_factory=list)
+    jumps: list[JumpRecord] = Field(default_factory=list)
+    visual_metrics: dict[str, Any] = Field(default_factory=dict)
 
 
-class PlantGraph(BaseModel):
-    graph_id: str
+class DiagramBundleRef(BaseModel):
+    diagram_id: str
+    tier: DifficultyTier
     seed: int
-    difficulty_tier: DifficultyTier
-    rows: int
-    cols: int
-    nodes: list[PlantNode] = Field(default_factory=list)
-    edges: list[PlantEdge] = Field(default_factory=list)
-    layout: RoutedLayout | None = None
-
-
-class VisualMetrics(BaseModel):
-    num_equipment: int
-    num_sensors: int
-    num_valves_open: int
-    num_valves_closed: int
-    num_check_valves: int
-    num_process_pipes: int
-    num_signal_lines: int
-    num_bridge_crossings: int
-    num_connected_tees: int
-    shortest_valid_hops: int | None = None
+    family: str
+    manifest_path: str
+    graph_path: str
+    dexpi_path: str
+    svg_path: str
+    png_path: str
+    ref_png_path: str
 
 
 class TaskRecord(BaseModel):
     task_id: str
+    diagram_id: str
     seed: int
     pair_id: str | None = None
     pair_role: PairRole = PairRole.STANDALONE
@@ -158,18 +189,24 @@ class TaskRecord(BaseModel):
     difficulty_tier: DifficultyTier
     task_type: TaskType
     image_path: str
+    ref_image_path: str | None = None
     svg_path: str
-    visual_metrics: VisualMetrics
+    graph_path: str
+    manifest_path: str
     question: str
     expected_schema: dict[str, str]
     ground_truth: dict[str, Any]
-    reasoning_trace: str
+    solver_evidence: dict[str, Any] = Field(default_factory=dict)
+    reasoning_trace: str = ""
 
 
 class DatasetManifest(BaseModel):
-    version: str
+    schema_version: int = 4
+    version: str = "4.0.0"
     seed: int
+    total_diagrams: int
     total_tasks: int
+    diagrams: list[DiagramBundleRef] = Field(default_factory=list)
     tasks: list[TaskRecord] = Field(default_factory=list)
 
 
@@ -195,7 +232,7 @@ class EvalResult(BaseModel):
 
 
 class AuditIssue(BaseModel):
-    task_id: str
+    diagram_id: str
     check_name: str
     message: str
 

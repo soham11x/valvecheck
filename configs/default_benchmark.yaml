@@ -2,25 +2,23 @@ seed: 42
 output_dir: outputs
 dataset:
   tiers:
-    - EASY
-    - MEDIUM
-    - HARD
-  paired_per_edit_per_tier: 3
-  standalone_per_type_per_tier: 2
+    - easy
+    - medium
+    - hard
+  diagrams_per_tier: 3
   edit_types:
     - VALVE_STATE_FLIP
     - CROSSING_TYPE_SWAP
-    - CHECK_VALVE_REVERSE
-    - LINE_TYPE_SWAP
-  standalone_task_types:
+  task_types:
+    - FLOW_REACHABILITY
     - ISOLATION_VALVE_ID
     - VALVE_FAULT_IMPACT
     - SIGNAL_VS_FLUID_DISCRIMINATION
-    - CHECK_VALVE_BACKFLOW_AUDIT
+    - DIRECTED_PATH_AUDIT
 renderer:
-  scale: 2.0
-  min_width_px: 1600
-  backend: auto
+  native_long_side_px: 2700
+  ref_long_side_px: 1500
+  backend: resvg-py
 evaluation:
   rpm: 10
   temperature: 0.0
