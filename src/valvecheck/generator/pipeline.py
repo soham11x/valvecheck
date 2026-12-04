@@ -13,6 +13,8 @@ from valvecheck.schemas import (
     DatasetManifest,
     DiagramBundleRef,
     DifficultyTier,
+    EditType,
+    PairRole,
     TaskRecord,
     TaskType,
 )
@@ -141,6 +143,33 @@ def generate_one(
     )
 
 
+def _update_dexpi_valve_state_snapshot(
+    base_snapshot: bytes,
+    mutated_graph: dict[str, Any],
+    base_graph: dict[str, Any],
+) -> bytes:
+    """Update the changed valve's state Note in the serialized DEXPI JSON so .dexpi.json stays consistent."""
+    base_states = {n["id"]: n.get("state") for n in base_graph["nodes"] if "state" in n}
+    changed = {
+        n["id"]: n["state"]
+        for n in mutated_graph["nodes"]
+        if "state" in n and base_states.get(n["id"]) != n["state"]
+    }
+    if not changed:
+        return base_snapshot
+
+    doc = json.loads(base_snapshot.decode("utf-8"))
+    notes = doc.get("conceptualModel", {}).get("notes", [])
+    target_note_ids = {f"{nid}-state": new_state for nid, new_state in changed.items()}
+    for note in notes:
+        nid = note.get("id")
+        if nid in target_note_ids:
+            strings = note.get("noteText", {}).get("singleLanguageStrings", [])
+            if strings:
+                strings[0]["value"] = target_note_ids[nid]
+    return (json.dumps(doc, indent=2) + "\n").encode("utf-8")
+
+
 def generate_dataset(
     tiers: list[str],
     seed: int,
@@ -148,10 +177,12 @@ def generate_dataset(
     output_dir: Path = Path("outputs/dataset"),
     family: str | None = None,
     task_types: list[str] | None = None,
+    edit_types: list[str] | None = None,
     allow_overwrite: bool = True,
 ) -> DatasetManifest:
-    """Generate a multi-tier dataset of validated diagrams and graph-derived tasks."""
-    from valvecheck.renderer.render import GENERATOR_VERSION, dump
+    """Generate a multi-tier dataset of validated diagrams, counterfactual pairs, and graph-derived tasks."""
+    from valvecheck.generator.mutator import CounterfactualMutator
+    from valvecheck.renderer.render import GENERATOR_VERSION, dump, publish
 
     validate_cli_family(tiers, family)
     output_dir = Path(output_dir)
@@ -162,7 +193,13 @@ def generate_dataset(
         TaskType(tt) if isinstance(tt, str) else tt
         for tt in (task_types or [t.value for t in TaskType])
     ]
+    resolved_edit_types = [
+        EditType(et) if isinstance(et, str) else et
+        for et in (edit_types if edit_types is not None else [EditType.VALVE_STATE_FLIP.value])
+    ]
+
     task_builder = TaskBuilder()
+    mutator = CounterfactualMutator()
     diagram_refs: list[DiagramBundleRef] = []
     tasks: list[TaskRecord] = []
 
@@ -221,6 +258,110 @@ def generate_dataset(
                     tasks.append(task)
                 except ValueError:
                     continue
+
+            # Generate counterfactual minimal-edit pairs
+            nodes_by_id = {n["id"]: n for n in graph_data["nodes"]}
+            src_tag = nodes_by_id[graph_data["sources"][0]]["tag"]
+            sink_nodes = [nodes_by_id[sid] for sid in graph_data["sinks"] if sid in nodes_by_id]
+            non_vent_sinks = [n for n in sink_nodes if n["type"] != "vent"]
+            dst_tag = non_vent_sinks[0]["tag"] if non_vent_sinks else sink_nodes[0]["tag"]
+            base_snapshot = dexpi_path.read_bytes()
+
+            for et in resolved_edit_types:
+                try:
+                    mut_graph, edit_desc, edit_bbox = mutator.mutate(
+                        graph_data, et, src_tag, dst_tag
+                    )
+                except ValueError:
+                    continue
+
+                edit_stem = f"{stem}__cf_{et.value.lower()}"
+                pair_id = f"{stem}__pair_{et.value.lower()}"
+                edit_snapshot = _update_dexpi_valve_state_snapshot(
+                    base_snapshot, mut_graph, graph_data
+                )
+                cf_meta = dict(
+                    pair_id=pair_id,
+                    base_diagram_id=stem,
+                    edit_type=et.value,
+                    description=edit_desc,
+                    edit_bbox_viewbox=edit_bbox,
+                )
+                edit_manifest = publish(
+                    mut_graph,
+                    manifest["motifs_used"],
+                    tier_norm,
+                    diagram_seed,
+                    diagrams_dir,
+                    edit_snapshot,
+                    manifest["audits"]["pydexpi_validation"],
+                    [],
+                    manifest["resolved_config"],
+                    requested_family=manifest.get("requested_family"),
+                    allow_overwrite=allow_overwrite,
+                    diagram_id_override=edit_stem,
+                    counterfactual_meta=cf_meta,
+                )
+
+                edit_manifest_path = diagrams_dir / f"{edit_stem}.manifest.json"
+                edit_graph_path = diagrams_dir / f"{edit_stem}.graph.json"
+                edit_dexpi_path = diagrams_dir / f"{edit_stem}.dexpi.json"
+                edit_svg_path = diagrams_dir / f"{edit_stem}.svg"
+                edit_png_path = diagrams_dir / f"{edit_stem}.png"
+                edit_ref_png_path = diagrams_dir / f"{edit_stem}_1500.png"
+
+                diagram_refs.append(
+                    DiagramBundleRef(
+                        diagram_id=edit_stem,
+                        tier=tier_enum,
+                        seed=diagram_seed,
+                        family=edit_manifest["accepted_family"],
+                        manifest_path=str(edit_manifest_path),
+                        graph_path=str(edit_graph_path),
+                        dexpi_path=str(edit_dexpi_path),
+                        svg_path=str(edit_svg_path),
+                        png_path=str(edit_png_path),
+                        ref_png_path=str(edit_ref_png_path),
+                    )
+                )
+
+                base_pair_task = task_builder.build_task(
+                    graph=graph_data,
+                    task_type=TaskType.FLOW_REACHABILITY,
+                    task_id=f"{pair_id}__base",
+                    diagram_id=stem,
+                    seed=diagram_seed,
+                    difficulty_tier=tier_enum,
+                    svg_path=svg_path,
+                    png_path=png_path,
+                    ref_png_path=ref_png_path,
+                    graph_path=graph_path,
+                    manifest_path=manifest_path,
+                    pair_id=pair_id,
+                    pair_role=PairRole.BASE,
+                    edit_type=et,
+                    source_tag=src_tag,
+                    target_tag=dst_tag,
+                )
+                edit_pair_task = task_builder.build_task(
+                    graph=mut_graph,
+                    task_type=TaskType.FLOW_REACHABILITY,
+                    task_id=f"{pair_id}__edit",
+                    diagram_id=edit_stem,
+                    seed=diagram_seed,
+                    difficulty_tier=tier_enum,
+                    svg_path=edit_svg_path,
+                    png_path=edit_png_path,
+                    ref_png_path=edit_ref_png_path,
+                    graph_path=edit_graph_path,
+                    manifest_path=edit_manifest_path,
+                    pair_id=pair_id,
+                    pair_role=PairRole.EDIT,
+                    edit_type=et,
+                    source_tag=src_tag,
+                    target_tag=dst_tag,
+                )
+                tasks.extend([base_pair_task, edit_pair_task])
 
     ds_manifest = DatasetManifest(
         schema_version=4,
