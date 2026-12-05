@@ -1,29 +1,49 @@
 seed: 42
 output_dir: outputs
+
 dataset:
   tiers:
     - easy
     - medium
     - hard
-  diagrams_per_tier: 3
+  output: outputs/dataset
   edit_types:
     - VALVE_STATE_FLIP
-    - CROSSING_TYPE_SWAP
   task_types:
     - FLOW_REACHABILITY
     - ISOLATION_VALVE_ID
     - VALVE_FAULT_IMPACT
     - SIGNAL_VS_FLUID_DISCRIMINATION
     - DIRECTED_PATH_AUDIT
+
 renderer:
-  native_long_side_px: 2700
-  ref_long_side_px: 1500
+  long_side_px: 1500
   backend: resvg-py
+
+validate:
+  dataset: outputs/dataset
+
+export_spotcheck:
+  dataset: outputs/dataset/manifest.json
+  count: 15
+  output_dir: outputs/validation
+  seed: 42
+
 evaluation:
+  dataset: outputs/dataset/manifest.json
+  output: outputs/eval/eval_results.jsonl
   rpm: 10
   temperature: 0.0
   max_output_tokens: 4096
-  blind_baseline_count: 32
+  include-blind-baseline: true
+  retry: true
+  dry_run: false
+  max_calls: null
   models:
     - provider: gemini
       model_id: gemini-4-hydrogen
+
+report:
+  results: outputs/eval/eval_results.jsonl
+  output_dir: outputs/report
+  dataset: outputs/dataset/manifest.json

@@ -40,7 +40,7 @@ def test_valve_state_flip_changes_reachability_and_preserves_pixel_locality(tmp_
     edit_png = tmp_path / f"{stem}_edit.png"
     edit_png.write_bytes(rendered["png"])
 
-    scale = base_graph["visual_metrics"]["native_scale"]
+    scale = base_graph["visual_metrics"]["scale"]
     bx, by, bw, bh = bbox_vb
     pad = 12.0
     allowed = (

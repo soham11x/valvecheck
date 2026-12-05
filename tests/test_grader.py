@@ -209,7 +209,6 @@ def test_eval_runner_caching_max_calls_blind_and_paired_classification(tmp_path:
         manifest_path=manifest_path,
         output_jsonl=out_jsonl,
         models=models,
-        include_blind_baseline=True,
         blind_baseline_count=2,
         dry_run=True,
     )
@@ -222,7 +221,6 @@ def test_eval_runner_caching_max_calls_blind_and_paired_classification(tmp_path:
         manifest_path=manifest_path,
         output_jsonl=out_jsonl,
         models=models,
-        include_blind_baseline=True,
         blind_baseline_count=2,
         max_calls=3,
     )
@@ -234,7 +232,6 @@ def test_eval_runner_caching_max_calls_blind_and_paired_classification(tmp_path:
         manifest_path=manifest_path,
         output_jsonl=out_jsonl,
         models=models,
-        include_blind_baseline=True,
         blind_baseline_count=2,
         max_calls=2,
     )
@@ -248,3 +245,101 @@ def test_eval_runner_caching_max_calls_blind_and_paired_classification(tmp_path:
     edit_rows = [r for r in parsed_rows if r["pair_role"] == "edit" and r["prompt_mode"] == "multimodal"]
     assert len(edit_rows) == 1
     assert edit_rows[0]["error_category"] == ErrorCategory.VISUAL_BLINDNESS_VALVE.value
+
+
+class _FlakyProvider(_StubProvider):
+    def __init__(self, model_id: str, fail_times: int) -> None:
+        super().__init__(model_id)
+        self.fail_times = fail_times
+        self.attempts = 0
+
+    def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        image_path: Path | None = None,
+        temperature: float = 0.0,
+        max_output_tokens: int = 256,
+    ) -> dict[str, Any]:
+        self.attempts += 1
+        if self.attempts <= self.fail_times:
+            raise RuntimeError(f"synthetic error #{self.attempts}")
+        return super().generate(system_prompt, user_prompt, image_path, temperature, max_output_tokens)
+
+
+def test_eval_runner_include_blind_baseline_false_and_retry_skip(tmp_path: Path) -> None:
+    ds_dir = tmp_path / "dataset"
+    ds_manifest = generate_dataset(
+        tiers=["easy"],
+        seed=42,
+        diagrams_per_tier=1,
+        output_dir=ds_dir,
+        task_types=[TaskType.FLOW_REACHABILITY.value],
+        edit_types=[EditType.VALVE_STATE_FLIP.value],
+    )
+    manifest_path = ds_dir / "diagram_42" / "manifest.json"
+    models = [{"provider": "gemini", "model_id": "stub-model"}]
+
+    # 1. include_blind_baseline=False skips text_only completely
+    stub_no_blind = _StubProvider("stub-model")
+    runner_nb = EvalRunner(
+        cache=ResponseCache(tmp_path / "cache_nb.sqlite"),
+        rpm=0,
+        provider_factory=lambda _p, _m: stub_no_blind,
+        sleep_fn=lambda _s: None,
+    )
+    res_nb = runner_nb.run(
+        manifest_path=manifest_path,
+        output_jsonl=tmp_path / "eval_nb.jsonl",
+        models=models,
+        include_blind_baseline=False,
+    )
+    assert len(res_nb) == ds_manifest.total_tasks
+    assert all(r.prompt_mode == "multimodal" for r in res_nb)
+
+    # 2. retry=True retries up to 4 times on any error, then skips if still failing
+    flaky_fail = _FlakyProvider("stub-model", fail_times=100)
+    events_retry: list[dict[str, Any]] = []
+    runner_retry = EvalRunner(
+        cache=ResponseCache(tmp_path / "cache_r.sqlite"),
+        rpm=0,
+        provider_factory=lambda _p, _m: flaky_fail,
+        sleep_fn=lambda _s: None,
+    )
+    res_retry = runner_retry.run(
+        manifest_path=manifest_path,
+        output_jsonl=tmp_path / "eval_r.jsonl",
+        models=models,
+        include_blind_baseline=False,
+        max_calls=1,
+        retry=True,
+        progress_callback=events_retry.append,
+    )
+    assert res_retry == []
+    assert flaky_fail.attempts == 15  # 3 tasks * (1 initial + 4 retries)
+    assert sum(1 for e in events_retry if e["stage"] == "item_retry") == 12
+    assert sum(1 for e in events_retry if e["stage"] == "item_skipped") == 3
+    assert runner_retry.last_run_summary["skipped"] == 3
+
+    # 3. retry=False skips immediately on first error without retrying
+    flaky_noretry = _FlakyProvider("stub-model", fail_times=100)
+    events_noretry: list[dict[str, Any]] = []
+    runner_nr = EvalRunner(
+        cache=ResponseCache(tmp_path / "cache_nr.sqlite"),
+        rpm=0,
+        provider_factory=lambda _p, _m: flaky_noretry,
+        sleep_fn=lambda _s: None,
+    )
+    res_nr = runner_nr.run(
+        manifest_path=manifest_path,
+        output_jsonl=tmp_path / "eval_nr.jsonl",
+        models=models,
+        include_blind_baseline=False,
+        max_calls=1,
+        retry=False,
+        progress_callback=events_noretry.append,
+    )
+    assert res_nr == []
+    assert flaky_noretry.attempts == 3
+    assert sum(1 for e in events_noretry if e["stage"] == "item_retry") == 0
+    assert sum(1 for e in events_noretry if e["stage"] == "item_skipped") == 3

@@ -51,7 +51,6 @@ def test_dataset_generation_tasks_pairs_and_audit(tmp_path: Path) -> None:
         }
         art_entries = {p.name for p in (bundle_dir / "artifacts").iterdir()}
         assert art_entries == {
-            f"{ref.diagram_id}_1500.png",
             f"{ref.diagram_id}.svg",
             f"{ref.diagram_id}.graph.json",
             f"{ref.diagram_id}.dexpi.json",
@@ -113,7 +112,8 @@ def test_cli_generate_validate_and_eval_dry_run(tmp_path: Path) -> None:
             str(seed42_manifest),
             "--output",
             str(eval_out),
-            "--include-blind-baseline",
+            "--retry",
+            "false",
             "--dry-run",
         ],
     )

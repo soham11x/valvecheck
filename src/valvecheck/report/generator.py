@@ -233,7 +233,7 @@ class ReportGenerator:
             if task is not None:
                 lines.append(f"- **Question:** {task.question}")
                 lines.append(f"- **Ground Truth:** `{json.dumps(task.ground_truth)}`")
-                img = task.ref_image_path or task.image_path
+                img = task.image_path
                 lines.append(f"- **Image:** `{img}`")
             lines.append(f"- **Predicted JSON:** `{json.dumps(f.parsed_json)}` (raw: `{f.raw_response[:160]}`)")
             if f.pair_id is not None:

@@ -11,6 +11,7 @@ from pathlib import Path
 import networkx as nx
 from PIL import ImageFont
 
+from valvecheck.config import load_renderer_long_side_px
 from valvecheck.renderer.symbols import (
     ARROW_HALF_LEN,
     ARROW_HALF_W,
@@ -28,13 +29,10 @@ HEADER_HEIGHT = 56
 MARGIN_X = 56
 MARGIN_TOP = 30
 MARGIN_BOTTOM = 16
-NATIVE_LONG_SIDE = 2700
-REF_LONG_SIDE = 1500
-MIN_TEXT_REF_PX = 12.0
-MIN_TEXT_NATIVE_PX = 15.0
-MIN_STROKE_SEP_REF_PX = 6.0
-MIN_LABEL_CLEAR_REF_PX = 4.0
-MIN_ARROW_CLEAR_REF_PX = 4.0
+MIN_TEXT_PX = 12.0
+MIN_STROKE_SEP_PX = 6.0
+MIN_LABEL_CLEAR_PX = 4.0
+MIN_ARROW_CLEAR_PX = 4.0
 
 LEGEND_NOTE_TEXT = (
     "Note: Arrows show nominal direction even when a closed valve blocks passage. "
@@ -589,6 +587,7 @@ def layout(
     col_pitch=108.0,
     lane_pitch=108.0,
     font_size=22.5,
+    long_side_px: int | None = None,
 ):
     if nodes.keys() != positions.keys() or {e["id"] for e in edges} != routes.keys():
         raise LayoutValidationError("DEXPI objects and layout hints do not match")
@@ -629,9 +628,12 @@ def layout(
         node_ports[edge["source"]].add(r["start"])
         node_ports[edge["target"]].add(r["end"])
 
-    ref_scale = REF_LONG_SIDE / max(width, height)
-    min_sep_centerline = (MIN_STROKE_SEP_REF_PX / ref_scale) + STROKE_PROCESS
-    label_pad_vb = MIN_LABEL_CLEAR_REF_PX / ref_scale
+    resolved_long_side = (
+        int(long_side_px) if long_side_px is not None else load_renderer_long_side_px()
+    )
+    render_scale = resolved_long_side / max(width, height)
+    min_sep_centerline = (MIN_STROKE_SEP_PX / render_scale) + STROKE_PROCESS
+    label_pad_vb = MIN_LABEL_CLEAR_PX / render_scale
     bounds = (12.0, HEADER_HEIGHT + 8.0, width - 12.0, legend_y - 8.0)
 
     all_node_bboxes = [n["bbox"] for n in nodes.values() if n["type"] != "junction"]
@@ -718,11 +720,12 @@ def layout(
         legend_y=legend_y,
         legend_spec=legend_spec,
         font_size=font_size,
+        long_side_px=resolved_long_side,
         composition=composition_meta,
         junctions=[],
         jumps=[],
     )
-    metrics = audit(graph, nodes)
+    metrics = audit(graph, nodes, long_side_px=resolved_long_side)
     graph["visual_metrics"] = metrics
     return graph
 
@@ -742,8 +745,8 @@ def _segments_cross_perpendicular(a, b, c, d):
     return None
 
 
-def audit(g, nodes_by_id=None):
-    """Strict structural, semantic-boundary, and stroke-aware reference-scale visual acceptance gate."""
+def audit(g, nodes_by_id=None, long_side_px: int | None = None):
+    """Strict structural, semantic-boundary, and stroke-aware visual acceptance gate."""
     if nodes_by_id is None:
         nodes_by_id = {n["id"]: n for n in g["nodes"]}
 
@@ -813,8 +816,17 @@ def audit(g, nodes_by_id=None):
             g["junctions"].append(dict(node=nid, position=n["center"], radius=JUNCTION_RADIUS, edges=inc))
 
     w, h = g["viewBox"][2], g["viewBox"][3]
-    ref_scale = REF_LONG_SIDE / max(w, h)
-    native_scale = NATIVE_LONG_SIDE / max(w, h)
+    resolved_long_side = (
+        int(long_side_px)
+        if long_side_px is not None
+        else int(
+            g.get("long_side_px")
+            or (g.get("visual_metrics") or {}).get("long_side_px")
+            or load_renderer_long_side_px()
+        )
+    )
+    g["long_side_px"] = resolved_long_side
+    render_scale = resolved_long_side / max(w, h)
 
     font_size = g.get("font_size", 22.5)
     _, tag_cap_h, _, font_path, font_hash = measure_text("HX-101", font_size)
@@ -825,15 +837,10 @@ def audit(g, nodes_by_id=None):
     _, title_cap_h, _, _, _ = measure_text("VALVECHECK", 23.0)
 
     min_cap_vb = min(tag_cap_h, inst_cap_h, leg_cap_h, note_cap_h, title_cap_h)
-    min_text_ref = min_cap_vb * ref_scale
-    min_text_native = min_cap_vb * native_scale
-    if min_text_ref < MIN_TEXT_REF_PX:
+    min_text_px = min_cap_vb * render_scale
+    if min_text_px < MIN_TEXT_PX:
         raise LayoutValidationError(
-            f"Minimum text cap-height {min_text_ref:.2f}px < {MIN_TEXT_REF_PX}px at 1500px scale"
-        )
-    if min_text_native < MIN_TEXT_NATIVE_PX:
-        raise LayoutValidationError(
-            f"Minimum text cap-height {min_text_native:.2f}px < {MIN_TEXT_NATIVE_PX}px at native scale"
+            f"Minimum text cap-height {min_text_px:.2f}px < {MIN_TEXT_PX}px at {resolved_long_side}px scale"
         )
 
     for row in legend_spec["r1_rows"]:
@@ -891,7 +898,7 @@ def audit(g, nodes_by_id=None):
 
     g["jumps"] = []
     min_stroke_sep_vb = float("inf")
-    req_stroke_sep_vb = MIN_STROKE_SEP_REF_PX / ref_scale
+    req_stroke_sep_vb = MIN_STROKE_SEP_PX / render_scale
 
     for (e, ei, _, a, b), (f, fi, _, c, d) in combinations(segments, 2):
         if e["id"] == f["id"]:
@@ -938,7 +945,7 @@ def audit(g, nodes_by_id=None):
             min_stroke_sep_vb = min(min_stroke_sep_vb, stroke_sep)
             if stroke_sep < req_stroke_sep_vb:
                 raise LayoutValidationError(
-                    f"Parallel stroke separation {stroke_sep * ref_scale:.2f}px < {MIN_STROKE_SEP_REF_PX}px between {e['id']} and {f['id']}"
+                    f"Parallel stroke separation {stroke_sep * render_scale:.2f}px < {MIN_STROKE_SEP_PX}px between {e['id']} and {f['id']}"
                 )
             continue
 
@@ -996,10 +1003,10 @@ def audit(g, nodes_by_id=None):
             if _seg_hits_box(a, b, hbox, pad=_edge_stroke(e["type"]) / 2.0 + 2.0):
                 raise LayoutValidationError(f"Hop {j['id']} collides with unrelated edge {e['id']}")
         for n in non_junc:
-            if _boxes_overlap(hbox, n["bbox"], pad=4.0 / ref_scale):
+            if _boxes_overlap(hbox, n["bbox"], pad=4.0 / render_scale):
                 raise LayoutValidationError(f"Hop {j['id']} collides with symbol {n['id']}")
 
-    arrow_clear_vb = MIN_ARROW_CLEAR_REF_PX / ref_scale
+    arrow_clear_vb = MIN_ARROW_CLEAR_PX / render_scale
     for e in g["edges"]:
         _compute_arrow(e, g["jumps"], nodes_by_id, g["edges"], arrow_clear_vb)
     for e1, e2 in combinations(g["edges"], 2):
@@ -1008,7 +1015,7 @@ def audit(g, nodes_by_id=None):
         if _boxes_overlap(b1, b2, pad=arrow_clear_vb):
             raise LayoutValidationError(f"Arrow overlap between {e1['id']} and {e2['id']}")
 
-    label_pad_vb = MIN_LABEL_CLEAR_REF_PX / ref_scale
+    label_pad_vb = MIN_LABEL_CLEAR_PX / render_scale
     min_label_clear_vb = float("inf")
     labels = [(n["id"], n["label_bbox"]) for n in non_junc if "label_bbox" in n]
     for nid, lb in labels:
@@ -1054,32 +1061,28 @@ def audit(g, nodes_by_id=None):
             raise LayoutValidationError(f"Label overlap between {n1} and {n2}")
 
     return dict(
-        ref_long_side=REF_LONG_SIDE,
-        native_long_side=NATIVE_LONG_SIDE,
-        ref_scale=round(ref_scale, 4),
-        native_scale=round(native_scale, 4),
+        long_side_px=resolved_long_side,
+        scale=round(render_scale, 4),
         font_identity=font_path,
         font_sha256=font_hash,
-        required_thresholds_ref_px=dict(
-            min_text_cap_height_ref_px=MIN_TEXT_REF_PX,
-            min_text_cap_height_native_px=MIN_TEXT_NATIVE_PX,
-            min_stroke_sep_ref_px=MIN_STROKE_SEP_REF_PX,
-            min_label_clearance_ref_px=MIN_LABEL_CLEAR_REF_PX,
-            min_arrow_clearance_ref_px=MIN_ARROW_CLEAR_REF_PX,
+        required_thresholds_px=dict(
+            min_text_cap_height_px=MIN_TEXT_PX,
+            min_stroke_sep_px=MIN_STROKE_SEP_PX,
+            min_label_clearance_px=MIN_LABEL_CLEAR_PX,
+            min_arrow_clearance_px=MIN_ARROW_CLEAR_PX,
         ),
         measured_metrics=dict(
-            tag_cap_height_ref_px=round(tag_cap_h * ref_scale, 2),
-            instrument_cap_height_ref_px=round(inst_cap_h * ref_scale, 2),
-            legend_cap_height_ref_px=round(leg_cap_h * ref_scale, 2),
-            legend_note_cap_height_ref_px=round(note_cap_h * ref_scale, 2),
-            title_cap_height_ref_px=round(title_cap_h * ref_scale, 2),
-            min_text_cap_height_ref_px=round(min_text_ref, 2),
-            min_text_cap_height_native_px=round(min_text_native, 2),
-            min_stroke_sep_ref_px=(
-                round(min_stroke_sep_vb * ref_scale, 2) if min_stroke_sep_vb < float("inf") else None
+            tag_cap_height_px=round(tag_cap_h * render_scale, 2),
+            instrument_cap_height_px=round(inst_cap_h * render_scale, 2),
+            legend_cap_height_px=round(leg_cap_h * render_scale, 2),
+            legend_note_cap_height_px=round(note_cap_h * render_scale, 2),
+            title_cap_height_px=round(title_cap_h * render_scale, 2),
+            min_text_cap_height_px=round(min_text_px, 2),
+            min_stroke_sep_px=(
+                round(min_stroke_sep_vb * render_scale, 2) if min_stroke_sep_vb < float("inf") else None
             ),
-            min_label_clearance_ref_px=(
-                round(min_label_clear_vb * ref_scale, 2) if min_label_clear_vb < float("inf") else None
+            min_label_clearance_px=(
+                round(min_label_clear_vb * render_scale, 2) if min_label_clear_vb < float("inf") else None
             ),
         ),
     )

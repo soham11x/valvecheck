@@ -186,10 +186,10 @@ def test_cli_help_lists_command_args() -> None:
         "--dataset",
         "--count",
         "--output-dir",
-        "--include-blind-baseline",
-        "--no-blind-baseline",
         "--dry-run",
         "--max-calls",
+        "--retry",
+        "<true|false>",
         "--results",
     ):
         assert token in res.output, f"Missing {token!r} in --help output"
@@ -200,6 +200,16 @@ def test_cli_help_lists_command_args() -> None:
     for subcmd in ("generate", "validate", "export-spotcheck", "evaluate", "report", "run-all"):
         sub_res = runner.invoke(app, [subcmd, "--help"])
         assert sub_res.exit_code == 0, sub_res.output
+
+    # Missing config file must fail (no hardcoded fallback)
+    missing_cfg = runner.invoke(app, ["generate", "--config", "configs/does_not_exist.yaml"])
+    assert missing_cfg.exit_code != 0
+    assert "Config file not found" in missing_cfg.output
+
+    # Invalid boolean for --retry must fail
+    bad_retry = runner.invoke(app, ["evaluate", "--retry", "maybe", "--dry-run"])
+    assert bad_retry.exit_code != 0
+    assert "Invalid boolean value" in bad_retry.output
 
 
 def test_cli_validate_fail_proof_and_expressive(tmp_path: Path) -> None:

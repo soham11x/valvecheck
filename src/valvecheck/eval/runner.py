@@ -73,6 +73,7 @@ class EvalRunner:
         temperature: float,
         max_output_tokens: int,
         max_retries: int = 4,
+        on_retry: Callable[[int, int, float, Exception], None] | None = None,
     ) -> dict[str, Any]:
         delay = 2.0
         for attempt in range(max_retries + 1):
@@ -85,8 +86,10 @@ class EvalRunner:
                     max_output_tokens=max_output_tokens,
                 )
             except Exception as exc:
-                if attempt >= max_retries or not _is_retryable_error(exc):
+                if attempt >= max_retries:
                     raise
+                if on_retry is not None:
+                    on_retry(attempt + 1, max_retries, delay, exc)
                 self._sleep(delay)
                 delay *= 2.0
         raise RuntimeError("Unreachable backoff exit")
@@ -96,12 +99,14 @@ class EvalRunner:
         manifest_path: Path,
         output_jsonl: Path,
         models: list[dict[str, str]],
-        include_blind_baseline: bool = False,
-        blind_baseline_count: int = 32,
+        include_blind_baseline: bool = True,
+        blind_baseline_count: int | None = None,
         dry_run: bool = False,
         max_calls: int | None = None,
         temperature: float = 0.0,
         max_output_tokens: int = 256,
+        retry: bool = True,
+        progress_callback: Callable[[dict[str, Any]], None] | None = None,
     ) -> list[EvalResult]:
         manifest_data = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
         manifest = DatasetManifest.model_validate(manifest_data)
@@ -120,19 +125,19 @@ class EvalRunner:
         for model_cfg in models:
             provider_name = model_cfg["provider"]
             model_id = model_cfg["model_id"]
-            modes = ["multimodal"]
-            if include_blind_baseline:
-                modes.append("text_only")
+            modes = ["multimodal", "text_only"] if include_blind_baseline else ["multimodal"]
 
             for mode in modes:
                 selected_tasks = (
-                    tasks[:blind_baseline_count] if mode == "text_only" else tasks
+                    tasks[:blind_baseline_count]
+                    if (mode == "text_only" and blind_baseline_count is not None)
+                    else tasks
                 )
                 for task in selected_tasks:
                     img_path: Path | None = None
                     img_hash = "text_only"
                     if mode == "multimodal":
-                        chosen = task.ref_image_path or task.image_path
+                        chosen = task.image_path
                         img_path = Path(chosen)
                         if chosen not in image_hash_cache:
                             image_hash_cache[chosen] = _file_sha256(img_path)
@@ -151,19 +156,40 @@ class EvalRunner:
                     )
                     plan.append((model_cfg, mode, task, img_path, user_prompt, cache_key))
 
+        uncached_count = sum(1 for *_, ck in plan if self.cache.get(ck) is None)
+        cached_count = len(plan) - uncached_count
+        multimodal_count = sum(1 for _, m, *_ in plan if m == "multimodal")
+        text_only_count = sum(1 for _, m, *_ in plan if m == "text_only")
+
         if dry_run:
-            uncached = sum(1 for *_, ck in plan if self.cache.get(ck) is None)
             self.last_dry_run_summary = {
                 "total_planned": len(plan),
-                "cached": len(plan) - uncached,
-                "uncached_api_calls": uncached,
+                "cached": cached_count,
+                "uncached_api_calls": uncached_count,
+                "multimodal": multimodal_count,
+                "text_only": text_only_count,
             }
             return []
+
+        if progress_callback is not None:
+            progress_callback(
+                {
+                    "stage": "plan_ready",
+                    "total_planned": len(plan),
+                    "multimodal": multimodal_count,
+                    "text_only": text_only_count,
+                    "cached": cached_count,
+                    "uncached": uncached_count,
+                    "models": [m["model_id"] for m in models],
+                }
+            )
 
         providers: dict[tuple[str, str], VLMProvider] = {}
         results_with_tasks: list[tuple[EvalResult, TaskRecord]] = []
         live_calls = 0
+        skipped_count = 0
         last_call_ts: float | None = None
+        max_retries = 4 if retry else 0
 
         total_plan = len(plan)
         for idx, (model_cfg, mode, task, img_path, user_prompt, cache_key) in enumerate(
@@ -172,13 +198,27 @@ class EvalRunner:
             provider_name = model_cfg["provider"]
             model_id = model_cfg["model_id"]
 
+            if progress_callback is not None:
+                progress_callback(
+                    {
+                        "stage": "item_start",
+                        "idx": idx,
+                        "total": total_plan,
+                        "model_id": model_id,
+                        "mode": mode,
+                        "task_id": task.task_id,
+                    }
+                )
+
             cached = self.cache.get(cache_key)
             if cached is not None:
                 payload = cached
-                print(
-                    f"[{idx}/{total_plan}] {model_id} ({mode}) {task.task_id} -> CACHED",
-                    flush=True,
-                )
+                source = "cached"
+                if progress_callback is None:
+                    print(
+                        f"[{idx}/{total_plan}] {model_id} ({mode}) {task.task_id} -> CACHED",
+                        flush=True,
+                    )
             else:
                 if max_calls is not None and live_calls >= max_calls:
                     continue
@@ -191,27 +231,94 @@ class EvalRunner:
                     if elapsed < min_interval:
                         self._sleep(min_interval - elapsed)
 
-                payload = self._call_with_backoff(
-                    providers[pkey],
-                    user_prompt=user_prompt,
-                    image_path=img_path,
-                    temperature=temperature,
-                    max_output_tokens=max_output_tokens,
-                )
+                def _on_retry(attempt_num: int, total_retries: int, wait_s: float, exc: Exception) -> None:
+                    err_str = f"{type(exc).__name__}: {exc}"
+                    if progress_callback is not None:
+                        progress_callback(
+                            {
+                                "stage": "item_retry",
+                                "idx": idx,
+                                "total": total_plan,
+                                "model_id": model_id,
+                                "mode": mode,
+                                "task_id": task.task_id,
+                                "attempt": attempt_num,
+                                "max_retries": total_retries,
+                                "delay": wait_s,
+                                "error": err_str,
+                            }
+                        )
+                    else:
+                        print(
+                            f"[{idx}/{total_plan}] RETRY {attempt_num}/{total_retries} in {wait_s:.0f}s "
+                            f"for {model_id} ({mode}) {task.task_id} — {err_str}",
+                            flush=True,
+                        )
+
+                try:
+                    payload = self._call_with_backoff(
+                        providers[pkey],
+                        user_prompt=user_prompt,
+                        image_path=img_path,
+                        temperature=temperature,
+                        max_output_tokens=max_output_tokens,
+                        max_retries=max_retries,
+                        on_retry=_on_retry,
+                    )
+                except Exception as exc:
+                    skipped_count += 1
+                    err_str = f"{type(exc).__name__}: {exc}"
+                    if progress_callback is not None:
+                        progress_callback(
+                            {
+                                "stage": "item_skipped",
+                                "idx": idx,
+                                "total": total_plan,
+                                "model_id": model_id,
+                                "mode": mode,
+                                "task_id": task.task_id,
+                                "error": err_str,
+                            }
+                        )
+                    else:
+                        print(
+                            f"[{idx}/{total_plan}] SKIPPED {model_id} ({mode}) {task.task_id} — {err_str}",
+                            flush=True,
+                        )
+                    continue
+
                 last_call_ts = time.monotonic()
                 live_calls += 1
                 self.cache.set(cache_key, payload)
-                print(
-                    f"[{idx}/{total_plan}] {model_id} ({mode}) {task.task_id} -> "
-                    f"LIVE ({payload.get('latency_ms', 0)} ms)",
-                    flush=True,
-                )
+                source = "live"
+                if progress_callback is None:
+                    print(
+                        f"[{idx}/{total_plan}] {model_id} ({mode}) {task.task_id} -> "
+                        f"LIVE ({payload.get('latency_ms', 0)} ms)",
+                        flush=True,
+                    )
 
             raw_response = str(payload.get("raw_response", ""))
             parsed_json, parse_success = self.grader.parse_json(raw_response)
             primary_score, secondary_score = self.grader.score_prediction(
                 task, parsed_json if parse_success else None
             )
+
+            if progress_callback is not None:
+                progress_callback(
+                    {
+                        "stage": "item_done",
+                        "idx": idx,
+                        "total": total_plan,
+                        "model_id": model_id,
+                        "mode": mode,
+                        "task_id": task.task_id,
+                        "source": source,
+                        "latency_ms": int(payload.get("latency_ms", 0)),
+                        "parse_success": parse_success,
+                        "primary_score": primary_score,
+                    }
+                )
 
             ts_raw = payload.get("timestamp_utc")
             ts = (
@@ -242,6 +349,13 @@ class EvalRunner:
             results_with_tasks.append((res, task))
 
         # Index paired results for counterfactual blindness classification
+        if progress_callback is not None:
+            progress_callback(
+                {
+                    "stage": "pairing_start",
+                    "total_results": len(results_with_tasks),
+                }
+            )
         pair_index: dict[tuple[str, str, str, PairRole], EvalResult] = {}
         for res, task in results_with_tasks:
             if task.pair_id is not None and task.pair_role in (PairRole.BASE, PairRole.EDIT):
@@ -260,8 +374,23 @@ class EvalRunner:
             res.error_category = self.grader.classify_error(res, task, paired_result=paired_res)
             final_results.append(res)
 
+        if progress_callback is not None:
+            progress_callback(
+                {
+                    "stage": "writing_output",
+                    "output_jsonl": str(output_jsonl),
+                    "total_written": len(final_results),
+                    "skipped": skipped_count,
+                }
+            )
         output_jsonl = Path(output_jsonl)
         output_jsonl.parent.mkdir(parents=True, exist_ok=True)
         lines = [r.model_dump_json() for r in final_results]
         output_jsonl.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        self.last_run_summary = {
+            "total_planned": total_plan,
+            "completed": len(final_results),
+            "skipped": skipped_count,
+            "live_calls": live_calls,
+        }
         return final_results

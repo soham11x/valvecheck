@@ -18,7 +18,8 @@ from pathlib import Path
 from PIL import Image
 
 from valvecheck.generator.motifs import EQUIPMENT, MOTIF_LIBRARY_VERSION
-from valvecheck.renderer.layout import NATIVE_LONG_SIDE, REF_LONG_SIDE, resolve_font
+from valvecheck.config import load_renderer_long_side_px
+from valvecheck.renderer.layout import resolve_font
 from valvecheck.renderer.symbols import (
     ARROW_PATH_D,
     BLUE,
@@ -434,11 +435,22 @@ def _valve_breakdown(graph):
     return dict(open_manual=open_manual, closed_manual=closed_manual, by_role=by_role)
 
 
-def assemble_svg_and_rasterize(g, tier: str, seed: int, variant: str):
-    """Assemble SVG bytes from a routed graph, verify SVG agreement, and rasterize to native & 1500px PNG."""
+def assemble_svg_and_rasterize(
+    g, tier: str, seed: int, variant: str, long_side_px: int | None = None
+):
+    """Assemble SVG bytes from a routed graph, verify SVG agreement, and rasterize to a single PNG."""
     family = g["composition"]["family"]
     w, h = g["viewBox"][2:]
-    scale = NATIVE_LONG_SIDE / max(w, h)
+    resolved_long_side = (
+        int(long_side_px)
+        if long_side_px is not None
+        else int(
+            g.get("long_side_px")
+            or (g.get("visual_metrics") or {}).get("long_side_px")
+            or load_renderer_long_side_px()
+        )
+    )
+    scale = resolved_long_side / max(w, h)
     width, height = round(w * scale), round(h * scale)
     font_size = g.get("font_size", 22.5)
     font, font_path, font_hash = resolve_font(font_size)
@@ -490,22 +502,13 @@ def assemble_svg_and_rasterize(g, tier: str, seed: int, variant: str):
         font_files=[font_path],
         font_family=font_family,
     )
-    img = Image.open(io.BytesIO(png))
-    ref_scale_px = REF_LONG_SIDE / max(img.width, img.height)
-    ref_w, ref_h = round(img.width * ref_scale_px), round(img.height * ref_scale_px)
-    ref_img = img.resize((ref_w, ref_h), Image.Resampling.LANCZOS)
-    ref_buf = io.BytesIO()
-    ref_img.save(ref_buf, format="PNG")
-    ref_png = ref_buf.getvalue()
 
     return dict(
         svg=svg,
         png=png,
-        ref_png=ref_png,
         width=width,
         height=height,
-        ref_w=ref_w,
-        ref_h=ref_h,
+        long_side_px=resolved_long_side,
         font_family=font_family,
         font_path=font_path,
         font_hash=font_hash,
@@ -527,6 +530,7 @@ def publish(
     allow_overwrite=True,
     diagram_id_override=None,
     counterfactual_meta=None,
+    long_side_px: int | None = None,
 ):
     from valvecheck.dexpi.semantic import SEMANTIC_MAPPING_VERSION
 
@@ -537,12 +541,11 @@ def publish(
     w, h = g["viewBox"][2:]
     variant = resolved_config.get("symbol_style_variant", "tinted" if tier == "hard" else "standard")
 
-    rendered = assemble_svg_and_rasterize(g, tier, seed, variant)
+    rendered = assemble_svg_and_rasterize(g, tier, seed, variant, long_side_px=long_side_px)
     svg = rendered["svg"]
     png = rendered["png"]
-    ref_png = rendered["ref_png"]
     width, height = rendered["width"], rendered["height"]
-    ref_w, ref_h = rendered["ref_w"], rendered["ref_h"]
+    resolved_long_side = rendered["long_side_px"]
     font_family = rendered["font_family"]
     font_hash = rendered["font_hash"]
     backend = rendered["backend"]
@@ -551,11 +554,9 @@ def publish(
     artifacts_subdir = "artifacts"
     source_file = f"{artifacts_subdir}/{name}.dexpi.json"
     g["semantic_source"] = source_file
-    ref_png_file = f"{artifacts_subdir}/{name}_1500.png"
     files = {
         f"{name}.png": png,
         f"{artifacts_subdir}/{name}.svg": svg,
-        ref_png_file: ref_png,
         f"{artifacts_subdir}/{name}.graph.json": dump(g),
         source_file: snapshot,
     }
@@ -570,7 +571,7 @@ def publish(
                 for a, b in zip(e["polyline"], e["polyline"][1:])
             )
             / area
-            * (max(w, h) / REF_LONG_SIDE),
+            * (max(w, h) / resolved_long_side),
             6,
         )
         for kind in ("PROCESS_PIPE", "SIGNAL_LINE")
@@ -602,7 +603,6 @@ def publish(
         line_density=round(sum(density.values()), 6),
         symbol_style_variant=variant,
         resolution=[width, height],
-        reference_resolution=[ref_w, ref_h],
         scan_noise=None,
     )
 

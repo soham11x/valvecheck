@@ -176,7 +176,6 @@ class DiagramBundleRef(BaseModel):
     dexpi_path: str
     svg_path: str
     png_path: str
-    ref_png_path: str
 
 
 class TaskRecord(BaseModel):
@@ -189,7 +188,6 @@ class TaskRecord(BaseModel):
     difficulty_tier: DifficultyTier
     task_type: TaskType
     image_path: str
-    ref_image_path: str | None = None
     svg_path: str
     graph_path: str
     manifest_path: str

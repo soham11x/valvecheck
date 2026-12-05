@@ -29,11 +29,6 @@ class CounterfactualMutator:
         data = _as_dict(base_graph)
         if edit_type == EditType.VALVE_STATE_FLIP:
             return self._mutate_valve_state_flip(data, source_tag, target_tag)
-        if edit_type == EditType.CROSSING_TYPE_SWAP:
-            raise ValueError(
-                "CROSSING_TYPE_SWAP requires an eligible process/process crossing that flips "
-                "source-to-target reachability while preserving DAG and port invariants."
-            )
         raise ValueError(f"Unsupported edit type: {edit_type}")
 
     def _mutate_valve_state_flip(

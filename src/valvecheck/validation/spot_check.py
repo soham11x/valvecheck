@@ -1,4 +1,4 @@
-"""Human spot-check exporter for stratified 1500px diagram legibility audits."""
+"""Human spot-check exporter for stratified diagram legibility audits."""
 from __future__ import annotations
 
 import csv
@@ -61,7 +61,7 @@ class SpotCheckExporter:
                     "tier",
                     "family",
                     "seed",
-                    "ref_png_path",
+                    "png_path",
                     "tag_readability_ok",
                     "trace_readability_ok",
                     "answer_agreement_ok",
@@ -76,7 +76,7 @@ class SpotCheckExporter:
                         d.tier.value,
                         d.family,
                         d.seed,
-                        d.ref_png_path,
+                        d.png_path,
                         "PENDING",
                         "PENDING",
                         "PENDING",
@@ -86,7 +86,7 @@ class SpotCheckExporter:
 
         cards: list[str] = []
         for idx, d in enumerate(selected, start=1):
-            img_src = Path(d.ref_png_path).resolve().as_uri()
+            img_src = Path(d.png_path).resolve().as_uri()
             sample_tasks = tasks_by_diagram.get(d.diagram_id, [])[:2]
             task_html = "".join(
                 f"<li><b>{html.escape(t.task_type.value)}</b>: {html.escape(t.question)} "

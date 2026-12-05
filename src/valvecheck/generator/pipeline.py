@@ -37,7 +37,6 @@ def bundle_paths(diagrams_dir: Path, diagram_id: str) -> dict[str, Path]:
         "artifacts_dir": artifacts_dir,
         "manifest_path": bundle_dir / f"{diagram_id}.manifest.json",
         "png_path": bundle_dir / f"{diagram_id}.png",
-        "ref_png_path": artifacts_dir / f"{diagram_id}_1500.png",
         "svg_path": artifacts_dir / f"{diagram_id}.svg",
         "graph_path": artifacts_dir / f"{diagram_id}.graph.json",
         "dexpi_path": artifacts_dir / f"{diagram_id}.dexpi.json",
@@ -70,6 +69,7 @@ def generate_one(
     out_dir: Path,
     family: str | None = None,
     allow_overwrite: bool = True,
+    long_side_px: int | None = None,
 ) -> dict[str, Any]:
     """Generate, validate, route, audit, and publish one diagram with bounded deterministic retries."""
     from valvecheck.dexpi.semantic import (
@@ -115,6 +115,7 @@ def generate_one(
                     col_pitch=cfg["col_pitch"],
                     lane_pitch=cfg["lane_pitch"],
                     font_size=cfg["font_size"],
+                    long_side_px=long_side_px,
                 )
                 stage = "tier_budget"
                 eq_count = sum(n["type"] in EQUIPMENT for n in graph["nodes"])
@@ -147,6 +148,7 @@ def generate_one(
                     resolved_config,
                     requested_family=family,
                     allow_overwrite=allow_overwrite,
+                    long_side_px=long_side_px,
                 )
             except LayoutValidationError as exc:
                 retry_history.append(
@@ -202,6 +204,7 @@ def generate_dataset(
     edit_types: list[str] | None = None,
     allow_overwrite: bool = True,
     progress_callback: Callable[[dict[str, Any]], None] | None = None,
+    long_side_px: int | None = None,
 ) -> DatasetManifest:
     """Generate a per-seed dataset of validated diagrams, counterfactual pairs, and graph-derived tasks."""
     from valvecheck.generator.mutator import CounterfactualMutator
@@ -242,6 +245,7 @@ def generate_dataset(
                 out_dir=diagrams_dir,
                 family=family,
                 allow_overwrite=allow_overwrite,
+                long_side_px=long_side_px,
             )
             if progress_callback is not None:
                 knobs = manifest.get("achieved_knobs", {})
@@ -262,7 +266,6 @@ def generate_dataset(
             dexpi_path = bp["dexpi_path"]
             svg_path = bp["svg_path"]
             png_path = bp["png_path"]
-            ref_png_path = bp["ref_png_path"]
 
             diagram_refs.append(
                 DiagramBundleRef(
@@ -275,7 +278,6 @@ def generate_dataset(
                     dexpi_path=str(dexpi_path),
                     svg_path=str(svg_path),
                     png_path=str(png_path),
-                    ref_png_path=str(ref_png_path),
                 )
             )
 
@@ -292,7 +294,6 @@ def generate_dataset(
                         difficulty_tier=tier_enum,
                         svg_path=svg_path,
                         png_path=png_path,
-                        ref_png_path=ref_png_path,
                         graph_path=graph_path,
                         manifest_path=manifest_path,
                     )
@@ -342,6 +343,7 @@ def generate_dataset(
                     allow_overwrite=allow_overwrite,
                     diagram_id_override=edit_stem,
                     counterfactual_meta=cf_meta,
+                    long_side_px=long_side_px,
                 )
 
                 edit_bp = bundle_paths(diagrams_dir, edit_stem)
@@ -350,7 +352,6 @@ def generate_dataset(
                 edit_dexpi_path = edit_bp["dexpi_path"]
                 edit_svg_path = edit_bp["svg_path"]
                 edit_png_path = edit_bp["png_path"]
-                edit_ref_png_path = edit_bp["ref_png_path"]
 
                 diagram_refs.append(
                     DiagramBundleRef(
@@ -363,7 +364,6 @@ def generate_dataset(
                         dexpi_path=str(edit_dexpi_path),
                         svg_path=str(edit_svg_path),
                         png_path=str(edit_png_path),
-                        ref_png_path=str(edit_ref_png_path),
                     )
                 )
 
@@ -376,7 +376,6 @@ def generate_dataset(
                     difficulty_tier=tier_enum,
                     svg_path=svg_path,
                     png_path=png_path,
-                    ref_png_path=ref_png_path,
                     graph_path=graph_path,
                     manifest_path=manifest_path,
                     pair_id=pair_id,
@@ -394,7 +393,6 @@ def generate_dataset(
                     difficulty_tier=tier_enum,
                     svg_path=edit_svg_path,
                     png_path=edit_png_path,
-                    ref_png_path=edit_ref_png_path,
                     graph_path=edit_graph_path,
                     manifest_path=edit_manifest_path,
                     pair_id=pair_id,

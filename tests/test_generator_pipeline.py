@@ -392,7 +392,7 @@ def test_deterministic_reproduction(tmp_path):
     stem = m1["diagram_id"]
     bp1 = gen.bundle_paths(d1, stem)
     bp2 = gen.bundle_paths(d2, stem)
-    for key in ("svg_path", "graph_path", "dexpi_path", "png_path", "ref_png_path", "manifest_path"):
+    for key in ("svg_path", "graph_path", "dexpi_path", "png_path", "manifest_path"):
         b1 = bp1[key].read_bytes()
         b2 = bp2[key].read_bytes()
         assert hashlib.sha256(b1).hexdigest() == hashlib.sha256(b2).hexdigest()
@@ -413,7 +413,6 @@ def test_bundle_folder_layout_png_and_manifest_at_root(tmp_path):
         "artifacts",
     }
     assert {p.name for p in bp["artifacts_dir"].iterdir()} == {
-        f"{stem}_1500.png",
         f"{stem}.svg",
         f"{stem}.graph.json",
         f"{stem}.dexpi.json",
@@ -494,7 +493,7 @@ def test_easy_legend_is_more_compact_than_hard(tmp_path):
 
     assert len(g_easy["legend_spec"]["sym_cells"]) < len(g_hard["legend_spec"]["sym_cells"])
     assert g_easy["legend_spec"]["panel_h"] <= 240.0
-    assert m_easy["visual_metrics"]["measured_metrics"]["min_text_cap_height_ref_px"] >= 12.0
+    assert m_easy["visual_metrics"]["measured_metrics"]["min_text_cap_height_px"] >= 12.0
 
 
 @pytest.mark.parametrize(
