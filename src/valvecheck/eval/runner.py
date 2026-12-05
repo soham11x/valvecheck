@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -96,7 +96,7 @@ class EvalRunner:
 
     def run(
         self,
-        manifest_path: Path,
+        manifest_path: Path | Sequence[Path],
         output_jsonl: Path,
         models: list[dict[str, str]],
         include_blind_baseline: bool = True,
@@ -108,9 +108,19 @@ class EvalRunner:
         retry: bool = True,
         progress_callback: Callable[[dict[str, Any]], None] | None = None,
     ) -> list[EvalResult]:
-        manifest_data = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
-        manifest = DatasetManifest.model_validate(manifest_data)
-        tasks = manifest.tasks
+        manifest_paths = (
+            [Path(manifest_path)]
+            if isinstance(manifest_path, (str, Path))
+            else [Path(p) for p in manifest_path]
+        )
+        task_entries: list[tuple[TaskRecord, str]] = []
+        for mp in manifest_paths:
+            manifest_data = json.loads(mp.read_text(encoding="utf-8"))
+            manifest = DatasetManifest.model_validate(manifest_data)
+            for t in manifest.tasks:
+                task_entries.append((t, str(manifest.schema_version)))
+        tasks = [t for t, _ in task_entries]
+        schema_by_task_idx = [sv for _, sv in task_entries]
 
         model_params_str = json.dumps(
             {"temperature": temperature, "max_output_tokens": max_output_tokens},
@@ -128,12 +138,14 @@ class EvalRunner:
             modes = ["multimodal", "text_only"] if include_blind_baseline else ["multimodal"]
 
             for mode in modes:
-                selected_tasks = (
-                    tasks[:blind_baseline_count]
+                selected_indices = (
+                    range(min(len(tasks), blind_baseline_count))
                     if (mode == "text_only" and blind_baseline_count is not None)
-                    else tasks
+                    else range(len(tasks))
                 )
-                for task in selected_tasks:
+                for tidx in selected_indices:
+                    task = tasks[tidx]
+                    schema_ver = schema_by_task_idx[tidx]
                     img_path: Path | None = None
                     img_hash = "text_only"
                     if mode == "multimodal":
@@ -152,7 +164,7 @@ class EvalRunner:
                         image_hash=img_hash,
                         provider=provider_name,
                         model_parameters=model_params_str,
-                        schema_version=str(manifest.schema_version),
+                        schema_version=schema_ver,
                     )
                     plan.append((model_cfg, mode, task, img_path, user_prompt, cache_key))
 

@@ -471,7 +471,9 @@ def evaluate(
         DEFAULT_CONFIG_PATH, "--config", help="Path to YAML benchmark config"
     ),
     dataset: Optional[Path] = typer.Option(
-        None, "--dataset", help="Path to dataset manifest.json (defaults to config evaluation.dataset)"
+        None,
+        "--dataset",
+        help="Path to manifest.json or dataset directory (defaults to config evaluation.dataset)",
     ),
     output: Optional[Path] = typer.Option(
         None, "--output", help="Path to eval_results.jsonl (defaults to config evaluation.output)"
@@ -499,7 +501,13 @@ def evaluate(
     resolved_dataset = (
         dataset if dataset is not None else Path(_cfg_require(cfg, "evaluation", "dataset"))
     )
-    manifest_path = _resolve_manifest_path(resolved_dataset)
+    manifest_paths = _resolve_manifest_paths(resolved_dataset)
+    if not manifest_paths:
+        console.print(
+            f"[red]Evaluation error:[/red] No manifest found under [bold]{resolved_dataset}[/bold]. "
+            "Run [cyan]valvecheck generate[/cyan] first or pass [cyan]--dataset <path>[/cyan]."
+        )
+        raise typer.Exit(code=1)
     output_jsonl = (
         output if output is not None else Path(_cfg_require(cfg, "evaluation", "output"))
     )
@@ -605,7 +613,7 @@ def evaluate(
                 )
 
         results = runner.run(
-            manifest_path=manifest_path,
+            manifest_path=manifest_paths,
             output_jsonl=output_jsonl,
             models=models,
             include_blind_baseline=include_blind,

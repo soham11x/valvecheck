@@ -343,3 +343,34 @@ def test_eval_runner_include_blind_baseline_false_and_retry_skip(tmp_path: Path)
     assert flaky_noretry.attempts == 3
     assert sum(1 for e in events_noretry if e["stage"] == "item_retry") == 0
     assert sum(1 for e in events_noretry if e["stage"] == "item_skipped") == 3
+
+
+def test_eval_cli_evaluates_all_seed_manifests_in_directory(tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+    from valvecheck.cli import app
+
+    ds_dir = tmp_path / "dataset"
+    m1 = generate_dataset(
+        tiers=["easy"],
+        seed=42,
+        diagrams_per_tier=1,
+        output_dir=ds_dir,
+        task_types=[TaskType.FLOW_REACHABILITY.value],
+        edit_types=[EditType.VALVE_STATE_FLIP.value],
+    )
+    m2 = generate_dataset(
+        tiers=["easy"],
+        seed=43,
+        diagrams_per_tier=1,
+        output_dir=ds_dir,
+        task_types=[TaskType.FLOW_REACHABILITY.value],
+        edit_types=[EditType.VALVE_STATE_FLIP.value],
+    )
+    runner = CliRunner()
+    res = runner.invoke(
+        app,
+        ["evaluate", "--dataset", str(ds_dir), "--dry-run"],
+    )
+    assert res.exit_code == 0, res.output
+    expected_total = (m1.total_tasks + m2.total_tasks) * 2  # multimodal + text_only
+    assert f"planned={expected_total}" in res.output

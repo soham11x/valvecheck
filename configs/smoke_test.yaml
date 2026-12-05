@@ -28,7 +28,7 @@ export_spotcheck:
   seed: 42
 
 evaluation:
-  dataset: outputs/dataset/manifest.json
+  dataset: outputs/dataset
   output: outputs/eval/eval_results.jsonl
   rpm: 10
   temperature: 0.0
