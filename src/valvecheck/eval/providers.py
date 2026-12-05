@@ -15,7 +15,18 @@ def _load_env() -> None:
 
         load_dotenv()
     except ImportError:
-        pass
+        import os
+
+        env_path = Path(".env")
+        if env_path.exists():
+            for line in env_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k, v = k.strip(), v.strip().strip('"').strip("'")
+                if k and v and k not in os.environ:
+                    os.environ[k] = v
 
 
 class VLMProvider(ABC):

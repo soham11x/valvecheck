@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from valvecheck.generator import CounterfactualMutator, generate_one
+from valvecheck.generator import CounterfactualMutator, bundle_paths, generate_one
 from valvecheck.renderer import assemble_svg_and_rasterize
 from valvecheck.schemas import EditType
 from valvecheck.solver import FlowEngine
@@ -18,12 +18,15 @@ def test_mutator_instantiates() -> None:
 def test_valve_state_flip_changes_reachability_and_preserves_pixel_locality(tmp_path: Path) -> None:
     manifest = generate_one("easy", 42, tmp_path)
     stem = manifest["diagram_id"]
-    base_graph = json.loads((tmp_path / f"{stem}.graph.json").read_text(encoding="utf-8"))
-    base_png = tmp_path / f"{stem}.png"
+    bp = bundle_paths(tmp_path, stem)
+    base_graph = json.loads(bp["graph_path"].read_text(encoding="utf-8"))
+    base_png = bp["png_path"]
 
     nodes_by_id = {n["id"]: n for n in base_graph["nodes"]}
     src = nodes_by_id[base_graph["sources"][0]]["tag"]
-    dst = nodes_by_id[base_graph["sinks"][0]]["tag"]
+    sink_nodes = [nodes_by_id[sid] for sid in base_graph["sinks"] if sid in nodes_by_id]
+    non_vent_sinks = [n for n in sink_nodes if n["type"] != "vent"]
+    dst = non_vent_sinks[0]["tag"] if non_vent_sinks else sink_nodes[0]["tag"]
 
     mutator = CounterfactualMutator()
     fe = FlowEngine()

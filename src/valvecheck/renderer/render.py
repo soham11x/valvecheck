@@ -532,7 +532,7 @@ def publish(
 
     folder = Path(folder)
     family = g["composition"]["family"]
-    name = diagram_id_override or f"pid_{tier}_{seed}_{family}"
+    name = diagram_id_override or f"pid_{tier}_{seed}"
     g["diagram_id"] = name
     w, h = g["viewBox"][2:]
     variant = resolved_config.get("symbol_style_variant", "tinted" if tier == "hard" else "standard")
@@ -547,14 +547,16 @@ def publish(
     font_hash = rendered["font_hash"]
     backend = rendered["backend"]
 
-    source_file = name + ".dexpi.json"
+    bundle_dir = folder / name
+    artifacts_subdir = "artifacts"
+    source_file = f"{artifacts_subdir}/{name}.dexpi.json"
     g["semantic_source"] = source_file
-    ref_png_file = name + "_1500.png"
+    ref_png_file = f"{artifacts_subdir}/{name}_1500.png"
     files = {
-        name + ".svg": svg,
-        name + ".png": png,
+        f"{name}.png": png,
+        f"{artifacts_subdir}/{name}.svg": svg,
         ref_png_file: ref_png,
-        name + ".graph.json": dump(g),
+        f"{artifacts_subdir}/{name}.graph.json": dump(g),
         source_file: snapshot,
     }
 
@@ -619,6 +621,7 @@ def publish(
         composition=dict(
             family=family,
             branch_nesting_depth=g["composition"]["branch_nesting_depth"],
+            variants=g["composition"].get("variants", {}),
             motif_counts_by_type=motif_counts,
             split_junctions=split_j,
             merge_junctions=merge_j,
@@ -669,20 +672,26 @@ def publish(
         manifest["counterfactual"] = counterfactual_meta
     files[name + ".manifest.json"] = dump(manifest)
 
-    folder.mkdir(parents=True, exist_ok=True)
-    existing_manifest = folder / (name + ".manifest.json")
+    bundle_dir.mkdir(parents=True, exist_ok=True)
+    artifacts_dir = bundle_dir / artifacts_subdir
+    existing_manifest = bundle_dir / (name + ".manifest.json")
     if existing_manifest.exists() and not allow_overwrite:
         raise FileExistsError(f"Refusing to overwrite existing accepted bundle: {existing_manifest}")
 
-    with tempfile.TemporaryDirectory(dir=folder) as tmpdir:
+    with tempfile.TemporaryDirectory(dir=bundle_dir) as tmpdir:
         tmp_path = Path(tmpdir)
-        for filename, data in files.items():
-            (tmp_path / filename).write_bytes(data)
-        for filename, expected_hash in manifest["artifacts"].items():
-            actual_hash = hashlib.sha256((tmp_path / filename).read_bytes()).hexdigest()
+        for rel_path, data in files.items():
+            dest_tmp = tmp_path / rel_path
+            dest_tmp.parent.mkdir(parents=True, exist_ok=True)
+            dest_tmp.write_bytes(data)
+        for rel_path, expected_hash in manifest["artifacts"].items():
+            actual_hash = hashlib.sha256((tmp_path / rel_path).read_bytes()).hexdigest()
             if actual_hash != expected_hash:
-                raise IOError(f"Staged hash verification failed for {filename}")
-        for filename in files:
-            shutil.move(str(tmp_path / filename), str(folder / filename))
+                raise IOError(f"Staged hash verification failed for {rel_path}")
+        artifacts_dir.mkdir(parents=True, exist_ok=True)
+        for rel_path in files:
+            dest_final = bundle_dir / rel_path
+            dest_final.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(tmp_path / rel_path), str(dest_final))
 
     return manifest

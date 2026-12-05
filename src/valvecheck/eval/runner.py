@@ -165,13 +165,20 @@ class EvalRunner:
         live_calls = 0
         last_call_ts: float | None = None
 
-        for model_cfg, mode, task, img_path, user_prompt, cache_key in plan:
+        total_plan = len(plan)
+        for idx, (model_cfg, mode, task, img_path, user_prompt, cache_key) in enumerate(
+            plan, start=1
+        ):
             provider_name = model_cfg["provider"]
             model_id = model_cfg["model_id"]
 
             cached = self.cache.get(cache_key)
             if cached is not None:
                 payload = cached
+                print(
+                    f"[{idx}/{total_plan}] {model_id} ({mode}) {task.task_id} -> CACHED",
+                    flush=True,
+                )
             else:
                 if max_calls is not None and live_calls >= max_calls:
                     continue
@@ -194,6 +201,11 @@ class EvalRunner:
                 last_call_ts = time.monotonic()
                 live_calls += 1
                 self.cache.set(cache_key, payload)
+                print(
+                    f"[{idx}/{total_plan}] {model_id} ({mode}) {task.task_id} -> "
+                    f"LIVE ({payload.get('latency_ms', 0)} ms)",
+                    flush=True,
+                )
 
             raw_response = str(payload.get("raw_response", ""))
             parsed_json, parse_success = self.grader.parse_json(raw_response)

@@ -156,8 +156,9 @@ def test_grader_parse_score_and_error_precedence() -> None:
 
 
 class _StubProvider(VLMProvider):
-    def __init__(self, model_id: str) -> None:
+    def __init__(self, model_id: str, predicted_reachable: bool = True) -> None:
         super().__init__(model_id)
+        self.predicted_reachable = predicted_reachable
         self.calls: list[tuple[str, Path | None]] = []
 
     def generate(
@@ -169,9 +170,10 @@ class _StubProvider(VLMProvider):
         max_output_tokens: int = 256,
     ) -> dict[str, Any]:
         self.calls.append((user_prompt, image_path))
-        # Always predict {"reachable": true} to trigger VISUAL_BLINDNESS_VALVE on edit
+        # Always predict the base reachability value to trigger VISUAL_BLINDNESS_VALVE on edit
+        val = "true" if self.predicted_reachable else "false"
         return {
-            "raw_response": '{"reachable": true}',
+            "raw_response": f'{{"reachable": {val}}}',
             "latency_ms": 15,
             "input_tokens": 100,
             "output_tokens": 12,
@@ -180,7 +182,7 @@ class _StubProvider(VLMProvider):
 
 def test_eval_runner_caching_max_calls_blind_and_paired_classification(tmp_path: Path) -> None:
     ds_dir = tmp_path / "dataset"
-    generate_dataset(
+    ds_manifest = generate_dataset(
         tiers=["easy"],
         seed=42,
         diagrams_per_tier=1,
@@ -188,10 +190,11 @@ def test_eval_runner_caching_max_calls_blind_and_paired_classification(tmp_path:
         task_types=[TaskType.FLOW_REACHABILITY.value],
         edit_types=[EditType.VALVE_STATE_FLIP.value],
     )
-    manifest_path = ds_dir / "manifest.json"
+    base_task = next(t for t in ds_manifest.tasks if t.pair_role == PairRole.BASE)
+    manifest_path = ds_dir / "diagram_42" / "manifest.json"
     out_jsonl = tmp_path / "eval_results.jsonl"
     cache = ResponseCache(tmp_path / "cache.sqlite")
-    stub = _StubProvider("stub-model")
+    stub = _StubProvider("stub-model", predicted_reachable=bool(base_task.ground_truth["reachable"]))
 
     runner = EvalRunner(
         cache=cache,

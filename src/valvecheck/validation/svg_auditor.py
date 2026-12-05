@@ -44,8 +44,21 @@ class SVGAuditor:
                     )
                 )
 
-        graph_file = folder / f"{diagram_id}.graph.json"
-        svg_file = folder / f"{diagram_id}.svg"
+        artifacts = manifest.get("artifacts", {})
+        graph_rel = next(
+            (k for k in artifacts if k.endswith(".graph.json")),
+            f"artifacts/{diagram_id}.graph.json",
+        )
+        svg_rel = next(
+            (k for k in artifacts if k.endswith(".svg")),
+            f"artifacts/{diagram_id}.svg",
+        )
+        graph_file = folder / graph_rel
+        if not graph_file.exists():
+            graph_file = folder / f"{diagram_id}.graph.json"
+        svg_file = folder / svg_rel
+        if not svg_file.exists():
+            svg_file = folder / f"{diagram_id}.svg"
         if not graph_file.exists() or not svg_file.exists():
             return issues
 

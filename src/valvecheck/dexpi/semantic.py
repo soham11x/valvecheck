@@ -205,6 +205,7 @@ def construct(spec, tier: str, seed: int):
         family=spec.family,
         branch_nesting_depth=spec.branch_nesting_depth,
         requested_knobs=spec.requested_knobs,
+        variants=spec.variants,
     )
 
     model = d.EngineeringModel(

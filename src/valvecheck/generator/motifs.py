@@ -95,6 +95,7 @@ class CompositionSpec:
     seed: int
     branch_nesting_depth: int
     requested_knobs: dict
+    variants: dict = field(default_factory=dict)
     nodes: list[NodeSpec] = field(default_factory=list)
     links: list[LinkSpec] = field(default_factory=list)
     motifs: list[MotifInstance] = field(default_factory=list)

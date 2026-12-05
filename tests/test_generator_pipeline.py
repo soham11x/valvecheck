@@ -142,18 +142,18 @@ def test_layout_hints_cannot_change_graph_connectivity():
 
 
 def _render_easy_svg(tmp_path):
-    m = gen.generate_one("easy", 42, tmp_path)
-    stem = m["diagram_id"]
-    svg_bytes = (tmp_path / f"{stem}.svg").read_bytes()
-    graph = json.loads((tmp_path / f"{stem}.graph.json").read_text(encoding="utf-8"))
+    m = gen.generate_one("easy", 42, tmp_path, family="series_bypass")
+    bp = gen.bundle_paths(tmp_path, m["diagram_id"])
+    svg_bytes = bp["svg_path"].read_bytes()
+    graph = json.loads(bp["graph_path"].read_text(encoding="utf-8"))
     return svg_bytes, graph
 
 
 def _render_medium_svg(tmp_path):
     m = gen.generate_one("medium", 42, tmp_path, family="parallel_branches")
-    stem = m["diagram_id"]
-    svg_bytes = (tmp_path / f"{stem}.svg").read_bytes()
-    graph = json.loads((tmp_path / f"{stem}.graph.json").read_text(encoding="utf-8"))
+    bp = gen.bundle_paths(tmp_path, m["diagram_id"])
+    svg_bytes = bp["svg_path"].read_bytes()
+    graph = json.loads(bp["graph_path"].read_text(encoding="utf-8"))
     return svg_bytes, graph
 
 
@@ -336,32 +336,39 @@ def test_invalid_or_incompatible_family_rejected(tmp_path):
         gen.validate_cli_family(["easy", "medium", "hard"], "nested_branch")
 
 
-def test_same_seed_tier_different_families_do_not_overwrite(tmp_path):
-    m1 = gen.generate_one("medium", 42, tmp_path, family="parallel_branches")
-    m2 = gen.generate_one("medium", 42, tmp_path, family="parallel_pumps_branches")
-    assert m1["diagram_id"] != m2["diagram_id"]
-    assert (tmp_path / f"{m1['diagram_id']}.png").exists()
-    assert (tmp_path / f"{m2['diagram_id']}.png").exists()
+def test_different_seeds_do_not_overwrite_and_omit_family_from_filename(tmp_path):
+    m1 = gen.generate_one("medium", 42, tmp_path)
+    m2 = gen.generate_one("medium", 43, tmp_path)
+    assert m1["diagram_id"] == "pid_medium_42"
+    assert m2["diagram_id"] == "pid_medium_43"
+    assert m1["accepted_family"] not in m1["diagram_id"]
+    assert m2["accepted_family"] not in m2["diagram_id"]
+    assert gen.bundle_paths(tmp_path, m1["diagram_id"])["png_path"].exists()
+    assert gen.bundle_paths(tmp_path, m2["diagram_id"])["png_path"].exists()
     with pytest.raises(FileExistsError):
-        gen.generate_one("medium", 42, tmp_path, family="parallel_branches", allow_overwrite=False)
+        gen.generate_one("medium", 42, tmp_path, allow_overwrite=False)
 
 
 @pytest.mark.parametrize(
     "tier,family",
     [
         ("easy", "series_bypass"),
+        ("easy", "series_relief_train"),
+        ("easy", "split_bypass_pump"),
         ("medium", "parallel_branches"),
         ("medium", "parallel_pumps_branches"),
         ("medium", "multi_source_train"),
         ("hard", "nested_branch"),
         ("hard", "multi_source_nested"),
+        ("hard", "dual_stage_nested"),
     ],
 )
 def test_composition_families_structural_connectivity(tier, family, tmp_path):
     manifest = gen.generate_one(tier, 42, tmp_path, family=family)
     assert manifest["requested_family"] == family
     assert manifest["accepted_family"] == family
-    g = json.loads((tmp_path / f"{manifest['diagram_id']}.graph.json").read_text(encoding="utf-8"))
+    bp = gen.bundle_paths(tmp_path, manifest["diagram_id"])
+    g = json.loads(bp["graph_path"].read_text(encoding="utf-8"))
 
     process = nx.DiGraph()
     for e in g["edges"]:
@@ -383,12 +390,52 @@ def test_deterministic_reproduction(tmp_path):
     m1 = gen.generate_one("medium", 42, d1)
     m2 = gen.generate_one("medium", 42, d2)
     stem = m1["diagram_id"]
-    for ext in ("svg", "graph.json", "dexpi.json", "png", "1500.png", "manifest.json"):
-        suffix = f"_{ext}" if ext == "1500.png" else f".{ext}"
-        b1 = (d1 / f"{stem}{suffix}").read_bytes()
-        b2 = (d2 / f"{stem}{suffix}").read_bytes()
+    bp1 = gen.bundle_paths(d1, stem)
+    bp2 = gen.bundle_paths(d2, stem)
+    for key in ("svg_path", "graph_path", "dexpi_path", "png_path", "ref_png_path", "manifest_path"):
+        b1 = bp1[key].read_bytes()
+        b2 = bp2[key].read_bytes()
         assert hashlib.sha256(b1).hexdigest() == hashlib.sha256(b2).hexdigest()
     assert m1["artifacts"] == m2["artifacts"]
+
+
+def test_bundle_folder_layout_png_and_manifest_at_root(tmp_path):
+    from valvecheck.validation import SVGAuditor
+
+    m = gen.generate_one("easy", 42, tmp_path, family="series_bypass")
+    stem = m["diagram_id"]
+    bp = gen.bundle_paths(tmp_path, stem)
+
+    assert bp["bundle_dir"].is_dir()
+    assert {p.name for p in bp["bundle_dir"].iterdir()} == {
+        f"{stem}.png",
+        f"{stem}.manifest.json",
+        "artifacts",
+    }
+    assert {p.name for p in bp["artifacts_dir"].iterdir()} == {
+        f"{stem}_1500.png",
+        f"{stem}.svg",
+        f"{stem}.graph.json",
+        f"{stem}.dexpi.json",
+    }
+    issues = SVGAuditor().audit_bundle(bp["manifest_path"])
+    assert issues == []
+
+
+def test_parametric_variation_across_seeds():
+    """Different seeds for the same family produce meaningfully different layouts and measurements."""
+    easy_variants = [comp.compose("easy", s, family="series_bypass").variants for s in range(1, 12)]
+    assert len({v["measurement"] for v in easy_variants}) >= 2
+    assert len({v["stage_order"] for v in easy_variants}) == 2
+    assert len({v["bypass_side"] for v in easy_variants}) == 2
+
+    med_variants = [comp.compose("medium", s, family="parallel_branches").variants for s in range(1, 12)]
+    assert len({v["branches_flipped"] for v in med_variants}) == 2
+    assert len({tuple(sorted(v["measurements"].items())) for v in med_variants}) >= 3
+
+    hard_variants = [comp.compose("hard", s, family="dual_stage_nested").variants for s in range(1, 12)]
+    assert len({v["stage1_flipped"] for v in hard_variants}) == 2
+    assert len({v["stage2_flipped"] for v in hard_variants}) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -398,9 +445,9 @@ def test_deterministic_reproduction(tmp_path):
 
 def test_signal_hops_upward_and_downward_rendered_and_audited(tmp_path):
     m = gen.generate_one("hard", 42, tmp_path, family="nested_branch")
-    stem = m["diagram_id"]
-    svg_str = (tmp_path / f"{stem}.svg").read_text(encoding="utf-8")
-    graph = json.loads((tmp_path / f"{stem}.graph.json").read_text(encoding="utf-8"))
+    bp = gen.bundle_paths(tmp_path, m["diagram_id"])
+    svg_str = bp["svg_path"].read_text(encoding="utf-8")
+    graph = json.loads(bp["graph_path"].read_text(encoding="utf-8"))
 
     assert 'data-role="signal-hop-arc"' in svg_str
     assert "0 0,0 0,-14.0" in svg_str
@@ -442,8 +489,8 @@ def test_closely_spaced_crossings_rejected():
 def test_easy_legend_is_more_compact_than_hard(tmp_path):
     m_easy = gen.generate_one("easy", 42, tmp_path)
     m_hard = gen.generate_one("hard", 42, tmp_path)
-    g_easy = json.loads((tmp_path / f"{m_easy['diagram_id']}.graph.json").read_text(encoding="utf-8"))
-    g_hard = json.loads((tmp_path / f"{m_hard['diagram_id']}.graph.json").read_text(encoding="utf-8"))
+    g_easy = json.loads(gen.bundle_paths(tmp_path, m_easy["diagram_id"])["graph_path"].read_text(encoding="utf-8"))
+    g_hard = json.loads(gen.bundle_paths(tmp_path, m_hard["diagram_id"])["graph_path"].read_text(encoding="utf-8"))
 
     assert len(g_easy["legend_spec"]["sym_cells"]) < len(g_hard["legend_spec"]["sym_cells"])
     assert g_easy["legend_spec"]["panel_h"] <= 240.0
@@ -454,11 +501,14 @@ def test_easy_legend_is_more_compact_than_hard(tmp_path):
     "tier,family",
     [
         ("easy", "series_bypass"),
+        ("easy", "series_relief_train"),
+        ("easy", "split_bypass_pump"),
         ("medium", "parallel_branches"),
         ("medium", "parallel_pumps_branches"),
         ("medium", "multi_source_train"),
         ("hard", "nested_branch"),
         ("hard", "multi_source_nested"),
+        ("hard", "dual_stage_nested"),
     ],
 )
 def test_motif_interface_metadata_complete_and_non_overlapping(tier, family, tmp_path):

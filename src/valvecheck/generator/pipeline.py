@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from valvecheck.generator.compose import BUILDERS, FAMILIES_BY_TIER, TIER_BUDGETS, compose
 from valvecheck.generator.motifs import EQUIPMENT
@@ -19,7 +19,29 @@ from valvecheck.schemas import (
     TaskType,
 )
 
-DEFAULT_DIAGRAMS_DIR = Path("outputs/dataset/diagrams")
+DEFAULT_DIAGRAMS_DIR = Path("outputs/dataset")
+BUNDLE_ARTIFACTS_SUBDIR = "artifacts"
+
+
+def seed_run_dir(output_dir: Path, seed: int) -> Path:
+    """Return the per-seed output folder directly under <output_dir>/diagram_<seed>."""
+    return Path(output_dir) / f"diagram_{seed}"
+
+
+def bundle_paths(diagrams_dir: Path, diagram_id: str) -> dict[str, Path]:
+    """Return canonical paths for a per-diagram bundle folder."""
+    bundle_dir = Path(diagrams_dir) / diagram_id
+    artifacts_dir = bundle_dir / BUNDLE_ARTIFACTS_SUBDIR
+    return {
+        "bundle_dir": bundle_dir,
+        "artifacts_dir": artifacts_dir,
+        "manifest_path": bundle_dir / f"{diagram_id}.manifest.json",
+        "png_path": bundle_dir / f"{diagram_id}.png",
+        "ref_png_path": artifacts_dir / f"{diagram_id}_1500.png",
+        "svg_path": artifacts_dir / f"{diagram_id}.svg",
+        "graph_path": artifacts_dir / f"{diagram_id}.graph.json",
+        "dexpi_path": artifacts_dir / f"{diagram_id}.dexpi.json",
+    }
 
 RETRY_ATTEMPTS = [
     dict(col_pitch=104.0, lane_pitch=108.0, font_size=22.5),
@@ -171,7 +193,7 @@ def _update_dexpi_valve_state_snapshot(
 
 
 def generate_dataset(
-    tiers: list[str],
+    tiers: list[str] | str,
     seed: int,
     diagrams_per_tier: int = 1,
     output_dir: Path = Path("outputs/dataset"),
@@ -179,14 +201,16 @@ def generate_dataset(
     task_types: list[str] | None = None,
     edit_types: list[str] | None = None,
     allow_overwrite: bool = True,
+    progress_callback: Callable[[dict[str, Any]], None] | None = None,
 ) -> DatasetManifest:
-    """Generate a multi-tier dataset of validated diagrams, counterfactual pairs, and graph-derived tasks."""
+    """Generate a per-seed dataset of validated diagrams, counterfactual pairs, and graph-derived tasks."""
     from valvecheck.generator.mutator import CounterfactualMutator
     from valvecheck.renderer.render import GENERATOR_VERSION, dump, publish
 
-    validate_cli_family(tiers, family)
+    tier_list = [tiers] if isinstance(tiers, str) else list(tiers)
+    validate_cli_family(tier_list, family)
     output_dir = Path(output_dir)
-    diagrams_dir = output_dir / "diagrams"
+    diagrams_dir = seed_run_dir(output_dir, seed)
     diagrams_dir.mkdir(parents=True, exist_ok=True)
 
     resolved_task_types = [
@@ -203,11 +227,15 @@ def generate_dataset(
     diagram_refs: list[DiagramBundleRef] = []
     tasks: list[TaskRecord] = []
 
-    for tier in tiers:
+    for tier in tier_list:
         tier_norm = tier.lower()
         tier_enum = DifficultyTier(tier_norm.upper())
         for idx in range(diagrams_per_tier):
             diagram_seed = seed + idx
+            if progress_callback is not None:
+                progress_callback(
+                    {"stage": "diagram_start", "seed": diagram_seed, "tier": tier_norm}
+                )
             manifest = generate_one(
                 tier=tier_norm,
                 seed=diagram_seed,
@@ -215,13 +243,26 @@ def generate_dataset(
                 family=family,
                 allow_overwrite=allow_overwrite,
             )
+            if progress_callback is not None:
+                knobs = manifest.get("achieved_knobs", {})
+                progress_callback(
+                    {
+                        "stage": "diagram_done",
+                        "seed": diagram_seed,
+                        "tier": tier_norm,
+                        "family": manifest["accepted_family"],
+                        "equipment": knobs.get("equipment_count"),
+                        "crossings": knobs.get("crossing_count"),
+                    }
+                )
             stem = manifest["diagram_id"]
-            manifest_path = diagrams_dir / f"{stem}.manifest.json"
-            graph_path = diagrams_dir / f"{stem}.graph.json"
-            dexpi_path = diagrams_dir / f"{stem}.dexpi.json"
-            svg_path = diagrams_dir / f"{stem}.svg"
-            png_path = diagrams_dir / f"{stem}.png"
-            ref_png_path = diagrams_dir / f"{stem}_1500.png"
+            bp = bundle_paths(diagrams_dir, stem)
+            manifest_path = bp["manifest_path"]
+            graph_path = bp["graph_path"]
+            dexpi_path = bp["dexpi_path"]
+            svg_path = bp["svg_path"]
+            png_path = bp["png_path"]
+            ref_png_path = bp["ref_png_path"]
 
             diagram_refs.append(
                 DiagramBundleRef(
@@ -303,12 +344,13 @@ def generate_dataset(
                     counterfactual_meta=cf_meta,
                 )
 
-                edit_manifest_path = diagrams_dir / f"{edit_stem}.manifest.json"
-                edit_graph_path = diagrams_dir / f"{edit_stem}.graph.json"
-                edit_dexpi_path = diagrams_dir / f"{edit_stem}.dexpi.json"
-                edit_svg_path = diagrams_dir / f"{edit_stem}.svg"
-                edit_png_path = diagrams_dir / f"{edit_stem}.png"
-                edit_ref_png_path = diagrams_dir / f"{edit_stem}_1500.png"
+                edit_bp = bundle_paths(diagrams_dir, edit_stem)
+                edit_manifest_path = edit_bp["manifest_path"]
+                edit_graph_path = edit_bp["graph_path"]
+                edit_dexpi_path = edit_bp["dexpi_path"]
+                edit_svg_path = edit_bp["svg_path"]
+                edit_png_path = edit_bp["png_path"]
+                edit_ref_png_path = edit_bp["ref_png_path"]
 
                 diagram_refs.append(
                     DiagramBundleRef(
@@ -372,5 +414,5 @@ def generate_dataset(
         diagrams=diagram_refs,
         tasks=tasks,
     )
-    (output_dir / "manifest.json").write_bytes(dump(ds_manifest.model_dump(mode="json")))
+    (diagrams_dir / "manifest.json").write_bytes(dump(ds_manifest.model_dump(mode="json")))
     return ds_manifest

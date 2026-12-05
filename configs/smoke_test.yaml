@@ -19,8 +19,8 @@ renderer:
 evaluation:
   rpm: 10
   temperature: 0.0
-  max_output_tokens: 256
+  max_output_tokens: 4096
   blind_baseline_count: 4
   models:
     - provider: gemini
-      model_id: gemini-2.5-flash
+      model_id: gemini-4-hydrogen

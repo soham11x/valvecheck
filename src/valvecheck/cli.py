@@ -1,14 +1,23 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import typer
 import yaml
 from rich.console import Console
+from rich.progress import (
+    BarColumn,
+    MofNCompleteColumn,
+    Progress,
+    SpinnerColumn,
+    TextColumn,
+    TimeElapsedColumn,
+)
 
 from valvecheck.eval import EvalRunner, ResponseCache
-from valvecheck.generator.pipeline import generate_dataset, validate_cli_family
+from valvecheck.generator.pipeline import generate_dataset, seed_run_dir
 from valvecheck.report import ReportGenerator
 from valvecheck.validation import SpotCheckExporter, SVGAuditor
 
@@ -16,48 +25,135 @@ app = typer.Typer(name="valvecheck", no_args_is_help=True)
 console = Console()
 
 
-@app.command()
+def _resolve_manifest_path(dataset: Path) -> Path:
+    """Resolve explicit manifest path or fall back to the latest per-seed manifest under dataset dir."""
+    if dataset.exists():
+        return dataset
+    dataset_root = dataset.parent
+    if dataset_root.is_dir():
+        candidates = sorted(
+            dataset_root.glob("diagram_*/manifest.json"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        if candidates:
+            return candidates[0]
+    return dataset
+
+
+@app.command(context_settings={"allow_extra_args": True, "ignore_unknown_options": False})
 def generate(
+    ctx: typer.Context,
     config: Path = typer.Option(Path("configs/default_benchmark.yaml"), "--config"),
-    seed: Optional[int] = typer.Option(None, "--seed"),
+    seed: Optional[list[int]] = typer.Option(
+        None, "--seed", help="One or more integer seeds (e.g. --seed 42 43 44)"
+    ),
     tier: Optional[str] = typer.Option(None, "--tier", help="easy, medium, hard, or all"),
-    count: Optional[int] = typer.Option(None, "--count", help="Diagrams per tier"),
-    family: Optional[str] = typer.Option(None, "--family", help="Specific composition family"),
     output: Optional[Path] = typer.Option(None, "--output", help="Dataset output directory"),
-    no_overwrite: bool = typer.Option(False, "--no-overwrite", help="Refuse overwriting existing bundles"),
 ) -> None:
-    """Generate validated graph-first P&ID diagram bundles and dataset manifest."""
+    """Generate validated graph-first P&ID diagram bundles (one diagram_<seed> folder per seed)."""
     cfg = yaml.safe_load(config.read_text(encoding="utf-8")) if config.exists() else {}
     ds_cfg = cfg.get("dataset", {})
 
-    resolved_seed = seed if seed is not None else int(cfg.get("seed", 42))
-    if tier is not None:
-        tiers = ["easy", "medium", "hard"] if tier.lower() == "all" else [tier.lower()]
-    else:
-        tiers = [t.lower() for t in ds_cfg.get("tiers", ["easy", "medium", "hard"])]
+    resolved_seeds: list[int] = list(seed or [])
+    for tok in ctx.args:
+        try:
+            resolved_seeds.append(int(tok))
+        except ValueError as exc:
+            raise typer.BadParameter(f"Unexpected argument or non-integer seed: '{tok}'") from exc
+    if not resolved_seeds:
+        resolved_seeds = [int(cfg.get("seed", 42))]
 
-    diagrams_per_tier = count if count is not None else int(ds_cfg.get("diagrams_per_tier", 1))
-    if diagrams_per_tier < 1:
-        raise typer.BadParameter("--count must be >= 1")
+    if tier is not None:
+        tier_norm = tier.strip().lower()
+        if tier_norm == "all":
+            resolved_tiers = ["easy", "medium", "hard"]
+        elif tier_norm in ("easy", "medium", "hard"):
+            resolved_tiers = [tier_norm]
+        else:
+            raise typer.BadParameter(
+                f"Invalid tier '{tier}'. Allowed values: easy, medium, hard, or all."
+            )
+    else:
+        cfg_tiers = [str(t).strip().lower() for t in ds_cfg.get("tiers", ["easy", "medium", "hard"])]
+        invalid = [t for t in cfg_tiers if t not in ("easy", "medium", "hard")]
+        if invalid or not cfg_tiers:
+            raise typer.BadParameter(f"Invalid tiers in config: {cfg_tiers}")
+        resolved_tiers = cfg_tiers
 
     out_dir = output if output is not None else Path(cfg.get("output_dir", "outputs")) / "dataset"
     task_types = ds_cfg.get("task_types")
     edit_types = ds_cfg.get("edit_types")
 
-    validate_cli_family(tiers, family)
-    manifest = generate_dataset(
-        tiers=tiers,
-        seed=resolved_seed,
-        diagrams_per_tier=diagrams_per_tier,
-        output_dir=out_dir,
-        family=family,
-        task_types=task_types,
-        edit_types=edit_types,
-        allow_overwrite=not no_overwrite,
-    )
+    seeds_label = ", ".join(str(s) for s in resolved_seeds)
+    tiers_label = ", ".join(resolved_tiers)
     console.print(
-        f"[green]Generated {manifest.total_diagrams} diagram(s) and {manifest.total_tasks} task(s)[/green] "
-        f"-> {out_dir / 'manifest.json'}"
+        f"[bold cyan]Generating ValveCheck diagrams[/bold cyan] "
+        f"[dim]|[/dim] seeds: [bold]{seeds_label}[/bold] "
+        f"[dim]|[/dim] tiers: [bold]{tiers_label}[/bold]"
+    )
+
+    total_steps = len(resolved_seeds) * len(resolved_tiers)
+    total_diagrams = 0
+    total_tasks = 0
+    run_t0 = time.perf_counter()
+
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[bold blue]{task.description}"),
+        BarColumn(bar_width=28),
+        MofNCompleteColumn(),
+        TextColumn("[dim]· elapsed[/dim]"),
+        TimeElapsedColumn(),
+        console=console,
+        transient=True,
+    ) as progress:
+        task_id = progress.add_task("Preparing...", total=total_steps)
+
+        def _on_progress(event: dict[str, Any]) -> None:
+            stage = event.get("stage")
+            s_val = event.get("seed")
+            t_val = event.get("tier")
+            if stage == "diagram_start":
+                progress.update(
+                    task_id,
+                    description=f"seed {s_val} · {t_val}",
+                )
+            elif stage == "diagram_done":
+                fam = event.get("family", "")
+                eq = event.get("equipment")
+                cr = event.get("crossings")
+                progress.advance(task_id, 1)
+                progress.console.print(
+                    f"  [green]✓[/green] seed [bold]{s_val}[/bold] · {t_val} "
+                    f"[cyan]({fam})[/cyan] [dim]— {eq} eq, {cr} crossings[/dim]"
+                )
+
+        for s in resolved_seeds:
+            seed_t0 = time.perf_counter()
+            manifest = generate_dataset(
+                tiers=resolved_tiers,
+                seed=s,
+                diagrams_per_tier=1,
+                output_dir=out_dir,
+                family=None,
+                task_types=task_types,
+                edit_types=edit_types,
+                allow_overwrite=True,
+                progress_callback=_on_progress,
+            )
+            seed_dt = time.perf_counter() - seed_t0
+            total_diagrams += manifest.total_diagrams
+            total_tasks += manifest.total_tasks
+            progress.console.print(
+                f"[green]Seed {s} ready:[/green] {manifest.total_diagrams} diagram(s), "
+                f"{manifest.total_tasks} task(s) [dim]({seed_dt:.1f}s)[/dim]"
+            )
+
+    total_dt = time.perf_counter() - run_t0
+    console.print(
+        f"[bold green]Complete:[/bold green] {len(resolved_seeds)} seed(s), "
+        f"{total_diagrams} diagram(s), {total_tasks} task(s) in {total_dt:.1f}s"
     )
 
 
@@ -67,7 +163,7 @@ def validate(
 ) -> None:
     """Audit artifact hashes, geometry invariants, and visible SVG agreement."""
     auditor = SVGAuditor()
-    report = auditor.run_audit(dataset)
+    report = auditor.run_audit(_resolve_manifest_path(dataset))
     if report.failed > 0:
         for issue in report.issues:
             console.print(f"[red]FAIL[/red] {issue.diagram_id} [{issue.check_name}]: {issue.message}")
@@ -87,7 +183,7 @@ def export_spotcheck(
     """Export stratified 1500px diagrams to CSV and HTML for human spot-check review."""
     exporter = SpotCheckExporter()
     csv_path, html_path = exporter.export(
-        manifest_path=dataset,
+        manifest_path=_resolve_manifest_path(dataset),
         output_csv=output_dir / "spot_check.csv",
         output_html=output_dir / "spot_check.html",
         count=count,
@@ -111,7 +207,11 @@ def evaluate(
     eval_cfg = cfg.get("evaluation", {})
     out_root = Path(cfg.get("output_dir", "outputs"))
 
-    manifest_path = dataset if dataset is not None else out_root / "dataset" / "manifest.json"
+    manifest_path = (
+        dataset
+        if dataset is not None
+        else _resolve_manifest_path(out_root / "dataset" / "manifest.json")
+    )
     output_jsonl = output if output is not None else out_root / "eval" / "eval_results.jsonl"
     cache_path = out_root / "eval" / "cache.sqlite"
 
@@ -158,7 +258,8 @@ def report(
 ) -> None:
     """Build diagnostic_report.md, failure_gallery.md, and charts from eval_results.jsonl."""
     gen = ReportGenerator()
-    manifest_arg = dataset if (dataset is not None and dataset.exists()) else None
+    resolved_ds = _resolve_manifest_path(dataset) if dataset is not None else None
+    manifest_arg = resolved_ds if (resolved_ds is not None and resolved_ds.exists()) else None
     report_path, gallery_path = gen.generate(
         results_jsonl=results,
         output_dir=output_dir,
@@ -183,15 +284,33 @@ def run_all(
     eval_jsonl = out_root / "eval" / "eval_results.jsonl"
     report_dir = out_root / "report"
 
-    generate(config=config, seed=seed, output=ds_dir)
-    manifest_path = ds_dir / "manifest.json"
+    resolved_seed = seed if seed is not None else int(cfg.get("seed", 42))
+    ds_cfg = cfg.get("dataset", {})
+    cfg_tiers = [str(t).strip().lower() for t in ds_cfg.get("tiers", ["easy", "medium", "hard"])]
+    generate_dataset(
+        tiers=cfg_tiers,
+        seed=resolved_seed,
+        diagrams_per_tier=1,
+        output_dir=ds_dir,
+        family=None,
+        task_types=ds_cfg.get("task_types"),
+        edit_types=ds_cfg.get("edit_types"),
+        allow_overwrite=True,
+    )
+    manifest_path = seed_run_dir(ds_dir, resolved_seed) / "manifest.json"
     validate(dataset=manifest_path)
-    export_spotcheck(dataset=manifest_path, output_dir=val_dir, seed=seed or int(cfg.get("seed", 42)))
+    export_spotcheck(
+        dataset=manifest_path,
+        count=15,
+        output_dir=val_dir,
+        seed=resolved_seed,
+    )
     evaluate(
         config=config,
         dataset=manifest_path,
         output=eval_jsonl,
         include_blind_baseline=include_blind_baseline,
+        rpm=None,
         dry_run=dry_run,
         max_calls=max_calls,
     )
