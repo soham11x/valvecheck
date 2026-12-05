@@ -37,12 +37,9 @@ valvecheck --help
 # Generate using the default benchmark config (easy, medium, hard)
 valvecheck generate --config configs/default_benchmark.yaml --seed 42
 
-# Generate a specific tier, count, or topology family
-valvecheck generate --tier medium --seed 42 --count 3 --output outputs/dataset
-valvecheck generate --tier hard --seed 42 --family nested_branch --output outputs/dataset
-
-# Refuse overwriting existing accepted bundles
-valvecheck generate --tier easy --seed 42 --no-overwrite
+# Generate a specific tier or multiple seeds
+valvecheck generate --tier medium --seed 42 43 44 --output outputs/dataset
+valvecheck generate --tier all --seed 42 --output outputs/dataset
 ```
 
 ### Validate a Dataset

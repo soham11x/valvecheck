@@ -170,3 +170,72 @@ def test_metrics_charts_and_report_generation(tmp_path: Path) -> None:
         ],
     )
     assert res_rep.exit_code == 0, res_rep.output
+
+
+def test_cli_help_lists_command_args() -> None:
+    runner = CliRunner()
+    res = runner.invoke(app, ["--help"])
+    assert res.exit_code == 0, res.output
+    for token in (
+        "Command Arguments & Options",
+        "--help",
+        "--config",
+        "--seed",
+        "--tier",
+        "[SEEDS...]",
+        "--dataset",
+        "--count",
+        "--output-dir",
+        "--include-blind-baseline",
+        "--no-blind-baseline",
+        "--dry-run",
+        "--max-calls",
+        "--results",
+    ):
+        assert token in res.output, f"Missing {token!r} in --help output"
+
+    assert "--install-completion" not in res.output
+    assert "--show-completion" not in res.output
+
+    for subcmd in ("generate", "validate", "export-spotcheck", "evaluate", "report", "run-all"):
+        sub_res = runner.invoke(app, [subcmd, "--help"])
+        assert sub_res.exit_code == 0, sub_res.output
+
+
+def test_cli_validate_fail_proof_and_expressive(tmp_path: Path) -> None:
+    runner = CliRunner()
+
+    # 1. Missing manifest fails cleanly without traceback
+    missing = tmp_path / "does_not_exist" / "manifest.json"
+    res_missing = runner.invoke(app, ["validate", "--dataset", str(missing)])
+    assert res_missing.exit_code == 1
+    assert "Validation error" in res_missing.output
+
+    # 2. Empty diagrams list fails cleanly
+    empty_manifest = tmp_path / "empty.json"
+    empty_manifest.write_text('{"diagrams": []}', encoding="utf-8")
+    res_empty = runner.invoke(app, ["validate", "--dataset", str(empty_manifest)])
+    assert res_empty.exit_code == 1
+    assert "0 diagrams" in res_empty.output
+
+    # 3. Generate two easy seeds and validate all diagram_<seed> folders via dataset root
+    out_dir = tmp_path / "ds"
+    res_gen = runner.invoke(app, ["generate", "--tier", "easy", "--seed", "77", "78", "--output", str(out_dir)])
+    assert res_gen.exit_code == 0, res_gen.output
+
+    res_dir = runner.invoke(app, ["validate", "--dataset", str(out_dir)])
+    assert res_dir.exit_code == 0, res_dir.output
+    assert "pid_easy_77 · easy" in res_dir.output
+    assert "pid_easy_78 · easy" in res_dir.output
+    assert "EASY" not in res_dir.output
+    assert "manifest.json" not in res_dir.output
+    assert "Validation passed" in res_dir.output
+
+    # 4. Tamper with an artifact and verify hash mismatch is reported cleanly
+    png_file = out_dir / "diagram_77" / "pid_easy_77" / "pid_easy_77.png"
+    png_file.write_bytes(b"corrupted")
+    res_bad = runner.invoke(app, ["validate", "--dataset", str(out_dir)])
+    assert res_bad.exit_code == 1
+    normalized = res_bad.output.replace("\n", "")
+    assert "artifact_hash_mismatch" in normalized
+    assert "Validation failed" in normalized

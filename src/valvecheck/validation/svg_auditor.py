@@ -4,8 +4,9 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from valvecheck.renderer.layout import LayoutValidationError, audit as audit_layout
 from valvecheck.renderer.render import verify_svg_agreement
@@ -19,13 +20,40 @@ class SVGAuditor:
         issues: list[AuditIssue] = []
         manifest_path = Path(manifest_path)
         folder = manifest_path.parent
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        diagram_id = manifest.get("diagram_id", manifest_path.stem)
+        fallback_id = manifest_path.stem.removesuffix(".manifest")
+        if not manifest_path.is_file():
+            return [
+                AuditIssue(
+                    diagram_id=fallback_id,
+                    check_name="manifest_missing",
+                    message=f"Missing bundle manifest: {manifest_path}",
+                )
+            ]
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return [
+                AuditIssue(
+                    diagram_id=fallback_id,
+                    check_name="manifest_invalid",
+                    message=f"Failed to read manifest {manifest_path}: {exc}",
+                )
+            ]
+        diagram_id = manifest.get("diagram_id", fallback_id)
 
         # 1. Verify artifact existence & SHA-256 hashes
-        for filename, expected_hash in manifest.get("artifacts", {}).items():
+        artifacts = manifest.get("artifacts", {})
+        if not artifacts:
+            issues.append(
+                AuditIssue(
+                    diagram_id=diagram_id,
+                    check_name="artifacts_empty",
+                    message="Bundle manifest declares no artifacts",
+                )
+            )
+        for filename, expected_hash in artifacts.items():
             fpath = folder / filename
-            if not fpath.exists():
+            if not fpath.is_file():
                 issues.append(
                     AuditIssue(
                         diagram_id=diagram_id,
@@ -44,7 +72,6 @@ class SVGAuditor:
                     )
                 )
 
-        artifacts = manifest.get("artifacts", {})
         graph_rel = next(
             (k for k in artifacts if k.endswith(".graph.json")),
             f"artifacts/{diagram_id}.graph.json",
@@ -54,20 +81,30 @@ class SVGAuditor:
             f"artifacts/{diagram_id}.svg",
         )
         graph_file = folder / graph_rel
-        if not graph_file.exists():
+        if not graph_file.is_file():
             graph_file = folder / f"{diagram_id}.graph.json"
         svg_file = folder / svg_rel
-        if not svg_file.exists():
+        if not svg_file.is_file():
             svg_file = folder / f"{diagram_id}.svg"
-        if not graph_file.exists() or not svg_file.exists():
+        if not graph_file.is_file() or not svg_file.is_file():
             return issues
 
-        graph = json.loads(graph_file.read_text(encoding="utf-8"))
+        try:
+            graph = json.loads(graph_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            issues.append(
+                AuditIssue(
+                    diagram_id=diagram_id,
+                    check_name="graph_invalid",
+                    message=f"Failed to parse graph JSON {graph_file.name}: {exc}",
+                )
+            )
+            return issues
 
         # 2. Re-run geometry & structural audit
         try:
             audit_layout(copy.deepcopy(graph))
-        except LayoutValidationError as exc:
+        except (LayoutValidationError, KeyError, TypeError, ValueError) as exc:
             issues.append(
                 AuditIssue(
                     diagram_id=diagram_id,
@@ -79,7 +116,7 @@ class SVGAuditor:
         # 3. Re-run visible-content SVG agreement audit
         try:
             verify_svg_agreement(svg_file.read_bytes(), graph)
-        except ValueError as exc:
+        except (ValueError, ET.ParseError, KeyError, TypeError) as exc:
             issues.append(
                 AuditIssue(
                     diagram_id=diagram_id,
@@ -139,29 +176,88 @@ class SVGAuditor:
 
         return issues
 
-    def run_audit(self, dataset_manifest_path: Path) -> AuditReport:
-        dataset_manifest_path = Path(dataset_manifest_path)
-        data: dict[str, Any] = json.loads(dataset_manifest_path.read_text(encoding="utf-8"))
+    def run_audit(
+        self,
+        dataset_manifest_path: Path,
+        progress_callback: Callable[[dict[str, Any]], None] | None = None,
+    ) -> AuditReport:
+        return self.run_audit_many([dataset_manifest_path], progress_callback=progress_callback)
 
-        # Support either a single per-diagram manifest or a dataset-level manifest
-        if "diagrams" in data:
-            manifest_paths = [Path(d["manifest_path"]) for d in data["diagrams"]]
-        else:
-            manifest_paths = [dataset_manifest_path]
+    def run_audit_many(
+        self,
+        manifest_paths: list[Path],
+        progress_callback: Callable[[dict[str, Any]], None] | None = None,
+    ) -> AuditReport:
+        entries: list[dict[str, Any]] = []
+        for mp_item in manifest_paths:
+            dataset_manifest_path = Path(mp_item)
+            if not dataset_manifest_path.is_file():
+                raise FileNotFoundError(f"Manifest not found: {dataset_manifest_path}")
+            data: dict[str, Any] = json.loads(dataset_manifest_path.read_text(encoding="utf-8"))
+
+            # Support either a single per-diagram manifest or a dataset-level manifest
+            if "diagrams" in data:
+                for d in data["diagrams"]:
+                    mp = Path(d["manifest_path"])
+                    if not mp.is_file():
+                        did = d.get("diagram_id", "")
+                        alt = dataset_manifest_path.parent / did / f"{did}.manifest.json"
+                        if alt.is_file():
+                            mp = alt
+                    entries.append(
+                        {
+                            "manifest_path": mp,
+                            "diagram_id": d.get("diagram_id") or mp.stem.removesuffix(".manifest"),
+                            "tier": d.get("tier"),
+                            "family": d.get("family"),
+                        }
+                    )
+            else:
+                entries.append(
+                    {
+                        "manifest_path": dataset_manifest_path,
+                        "diagram_id": data.get("diagram_id")
+                        or dataset_manifest_path.stem.removesuffix(".manifest"),
+                        "tier": data.get("resolved_config", {}).get("tier"),
+                        "family": data.get("accepted_family"),
+                    }
+                )
 
         all_issues: list[AuditIssue] = []
         passed = 0
         failed = 0
-        for mp in manifest_paths:
+        total = len(entries)
+        for entry in entries:
+            mp = entry["manifest_path"]
+            diagram_id = entry["diagram_id"]
+            if progress_callback is not None:
+                progress_callback(
+                    {
+                        "stage": "bundle_start",
+                        "diagram_id": diagram_id,
+                        "total": total,
+                    }
+                )
             bundle_issues = self.audit_bundle(mp)
             if bundle_issues:
                 failed += 1
                 all_issues.extend(bundle_issues)
             else:
                 passed += 1
+            if progress_callback is not None:
+                progress_callback(
+                    {
+                        "stage": "bundle_done",
+                        "diagram_id": diagram_id,
+                        "tier": entry.get("tier"),
+                        "family": entry.get("family"),
+                        "passed": len(bundle_issues) == 0,
+                        "issues": bundle_issues,
+                    }
+                )
 
         return AuditReport(
-            total_checked=len(manifest_paths),
+            total_checked=total,
             passed=passed,
             failed=failed,
             issues=all_issues,
