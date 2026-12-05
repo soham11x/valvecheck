@@ -57,16 +57,3 @@ def get_config_optional(cfg: dict[str, Any], *keys: str) -> Any:
             f"Missing setting '{dotted}' in config YAML."
         )
     return cur[leaf]
-
-
-def load_renderer_long_side_px(config_path: Path = DEFAULT_CONFIG_PATH) -> int:
-    """Read renderer.long_side_px from the YAML config file."""
-    cfg = load_config(config_path)
-    val = require_config(cfg, "renderer", "long_side_px")
-    try:
-        px = int(val)
-    except (TypeError, ValueError) as exc:
-        raise ConfigError(f"Invalid renderer.long_side_px value: {val!r}") from exc
-    if px <= 0:
-        raise ConfigError(f"renderer.long_side_px must be positive, got {px}")
-    return px

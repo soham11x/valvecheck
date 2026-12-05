@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -84,15 +85,22 @@ class MetricsAggregator:
     def summarize(
         self,
         results: list[EvalResult],
-        manifest_path: Path | None = None,
+        manifest_path: Path | Sequence[Path] | None = None,
     ) -> dict[str, Any]:
         models = sorted({r.model_id for r in results})
         cfs_by_model = self.compute_cfs(results)
 
         task_crossings: dict[str, int] = {}
-        if manifest_path is not None and Path(manifest_path).exists():
+        manifest_paths = (
+            []
+            if manifest_path is None
+            else ([Path(manifest_path)] if isinstance(manifest_path, (str, Path)) else [Path(p) for p in manifest_path])
+        )
+        for mp in manifest_paths:
+            if not mp.exists():
+                continue
             ds = DatasetManifest.model_validate(
-                json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+                json.loads(mp.read_text(encoding="utf-8"))
             )
             diagram_crossings: dict[str, int] = {}
             for d in ds.diagrams:
@@ -129,7 +137,14 @@ class MetricsAggregator:
                 tt.value: _mean([r.primary_score for r in mm if r.task_type == tt])
                 for tt in TaskType
             }
-            json_comp = _mean([1.0 if r.parse_success else 0.0 for r in mm])
+            json_comp = _mean(
+                [
+                    1.0
+                    if (r.parse_success and r.error_category != ErrorCategory.JSON_PARSE_ERROR)
+                    else 0.0
+                    for r in mm
+                ]
+            )
 
             error_counts: dict[str, int] = {}
             for cat in ErrorCategory:

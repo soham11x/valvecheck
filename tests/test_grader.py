@@ -49,7 +49,10 @@ def _sample_task(
 
 
 def test_response_cache_roundtrip(tmp_path: Path) -> None:
-    cache = ResponseCache(tmp_path / "cache.sqlite")
+    import sqlite3
+
+    db_path = tmp_path / "database.sqlite"
+    cache = ResponseCache(db_path)
     k1 = cache.make_key("gemini-2.5-flash", "t1", "multimodal", "prompt", image_hash="abc")
     k2 = cache.make_key("gemini-2.5-flash", "t1", "text_only", "prompt", image_hash="abc")
     assert k1 != k2
@@ -58,6 +61,12 @@ def test_response_cache_roundtrip(tmp_path: Path) -> None:
     payload = {"raw_response": '{"reachable": true}', "latency_ms": 42}
     cache.set(k1, payload)
     assert cache.get(k1) == payload
+
+    with sqlite3.connect(db_path) as conn:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    assert "cache" in tables
+    assert "request_logs" in tables
+    assert "responses" not in tables
 
 
 def test_grader_parse_score_and_error_precedence() -> None:
@@ -191,9 +200,9 @@ def test_eval_runner_caching_max_calls_blind_and_paired_classification(tmp_path:
         edit_types=[EditType.VALVE_STATE_FLIP.value],
     )
     base_task = next(t for t in ds_manifest.tasks if t.pair_role == PairRole.BASE)
-    manifest_path = ds_dir / "diagram_42" / "manifest.json"
+    manifest_path = ds_dir / "pid_easy_42" / "manifest.json"
     out_jsonl = tmp_path / "eval_results.jsonl"
-    cache = ResponseCache(tmp_path / "cache.sqlite")
+    cache = ResponseCache(tmp_path / "database.sqlite")
     stub = _StubProvider("stub-model", predicted_reachable=bool(base_task.ground_truth["reachable"]))
 
     runner = EvalRunner(
@@ -204,19 +213,7 @@ def test_eval_runner_caching_max_calls_blind_and_paired_classification(tmp_path:
     )
     models = [{"provider": "gemini", "model_id": "stub-model"}]
 
-    # 1. Dry-run reports 3 multimodal + 2 blind = 5 uncached calls
-    dry_res = runner.run(
-        manifest_path=manifest_path,
-        output_jsonl=out_jsonl,
-        models=models,
-        blind_baseline_count=2,
-        dry_run=True,
-    )
-    assert dry_res == []
-    assert runner.last_dry_run_summary["uncached_api_calls"] == 5
-    assert len(stub.calls) == 0
-
-    # 2. First run with max_calls=3 executes 3 live calls
+    # 1. First run with max_calls=3 executes 3 live calls
     res1 = runner.run(
         manifest_path=manifest_path,
         output_jsonl=out_jsonl,
@@ -277,7 +274,7 @@ def test_eval_runner_include_blind_baseline_false_and_retry_skip(tmp_path: Path)
         task_types=[TaskType.FLOW_REACHABILITY.value],
         edit_types=[EditType.VALVE_STATE_FLIP.value],
     )
-    manifest_path = ds_dir / "diagram_42" / "manifest.json"
+    manifest_path = ds_dir / "pid_easy_42" / "manifest.json"
     models = [{"provider": "gemini", "model_id": "stub-model"}]
 
     # 1. include_blind_baseline=False skips text_only completely
@@ -322,6 +319,9 @@ def test_eval_runner_include_blind_baseline_false_and_retry_skip(tmp_path: Path)
     assert runner_retry.last_run_summary["skipped"] == 3
 
     # 3. retry=False skips immediately on first error without retrying
+    # and preserves any existing non-empty eval_results.jsonl
+    existing_eval = tmp_path / "eval_nr.jsonl"
+    existing_eval.write_text('{"keep": true}\n', encoding="utf-8")
     flaky_noretry = _FlakyProvider("stub-model", fail_times=100)
     events_noretry: list[dict[str, Any]] = []
     runner_nr = EvalRunner(
@@ -332,7 +332,7 @@ def test_eval_runner_include_blind_baseline_false_and_retry_skip(tmp_path: Path)
     )
     res_nr = runner_nr.run(
         manifest_path=manifest_path,
-        output_jsonl=tmp_path / "eval_nr.jsonl",
+        output_jsonl=existing_eval,
         models=models,
         include_blind_baseline=False,
         max_calls=1,
@@ -340,6 +340,7 @@ def test_eval_runner_include_blind_baseline_false_and_retry_skip(tmp_path: Path)
         progress_callback=events_noretry.append,
     )
     assert res_nr == []
+    assert existing_eval.read_text(encoding="utf-8") == '{"keep": true}\n'
     assert flaky_noretry.attempts == 3
     assert sum(1 for e in events_noretry if e["stage"] == "item_retry") == 0
     assert sum(1 for e in events_noretry if e["stage"] == "item_skipped") == 3
@@ -369,8 +370,278 @@ def test_eval_cli_evaluates_all_seed_manifests_in_directory(tmp_path: Path) -> N
     runner = CliRunner()
     res = runner.invoke(
         app,
-        ["evaluate", "--dataset", str(ds_dir), "--dry-run"],
+        [
+            "evaluate",
+            "--dataset",
+            str(ds_dir),
+            "--output",
+            str(tmp_path / "results"),
+            "--max-calls",
+            "0",
+        ],
     )
     assert res.exit_code == 0, res.output
-    expected_total = (m1.total_tasks + m2.total_tasks) * 2  # multimodal + text_only
-    assert f"planned={expected_total}" in res.output
+    assert f"total tasks: {m1.total_tasks * 2}" in res.output
+    assert (tmp_path / "results" / "pid_easy_42_results" / "diagnostic_report.md").is_file()
+    assert (tmp_path / "results" / "pid_easy_43_results" / "diagnostic_report.md").is_file()
+
+
+def test_eval_runner_filters_enabled_models_and_reads_yaml_env_url(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    from valvecheck.eval.providers import OpenAICompatibleProvider, create_provider
+
+    ds_dir = tmp_path / "dataset"
+    ds_manifest = generate_dataset(
+        tiers=["easy"],
+        seed=42,
+        diagrams_per_tier=1,
+        output_dir=ds_dir,
+        task_types=[TaskType.FLOW_REACHABILITY.value],
+        edit_types=[EditType.VALVE_STATE_FLIP.value],
+    )
+    manifest_path = ds_dir / "pid_easy_42" / "manifest.json"
+    stub = _StubProvider("active-model")
+    seen_models: list[str] = []
+
+    def _factory(prov: str, mid: str) -> Any:
+        seen_models.append(f"{prov}:{mid}")
+        return stub
+
+    runner = EvalRunner(
+        cache=ResponseCache(tmp_path / "cache.sqlite"),
+        rpm=0,
+        provider_factory=_factory,
+        sleep_fn=lambda _s: None,
+    )
+    models = [
+        {"enabled": False, "provider": "gemini", "model_id": "disabled-model"},
+        {"enabled": True, "provider": "local", "model_id": "active-model"},
+    ]
+    res = runner.run(
+        manifest_path=manifest_path,
+        output_jsonl=tmp_path / "eval.jsonl",
+        models=models,
+        include_blind_baseline=False,
+    )
+    assert len(res) == ds_manifest.total_tasks
+    assert seen_models == ["local:active-model"]
+
+    monkeypatch.setenv("CUSTOM_TEST_KEY", "secret-123")
+    prov = create_provider(
+        "openai",
+        "gpt-4o",
+        base_url="https://api.openai.com/v1",
+        env_var="CUSTOM_TEST_KEY",
+    )
+    assert isinstance(prov, OpenAICompatibleProvider)
+
+
+def test_grader_coerces_string_booleans_and_classifies_counterfactuals() -> None:
+    grader = DeterministicGrader()
+    t_false = _sample_task(
+        task_id="p__base",
+        pair_id="p",
+        pair_role=PairRole.BASE,
+        edit_type=EditType.VALVE_STATE_FLIP,
+        ground_truth={"reachable": False},
+    )
+    t_true = _sample_task(
+        task_id="p__edit",
+        pair_id="p",
+        pair_role=PairRole.EDIT,
+        edit_type=EditType.VALVE_STATE_FLIP,
+        ground_truth={"reachable": True},
+    )
+
+    assert grader.has_valid_schema(t_false, {"reachable": "false"}) is True
+    assert grader.has_valid_schema(t_true, {"reachable": "TRUE"}) is True
+    assert grader.has_valid_schema(t_true, {"reachable": 1}) is True
+    assert grader.has_valid_schema(t_true, {"reachable": "maybe"}) is False
+
+    assert grader.score_prediction(t_false, {"reachable": "false"}) == (1.0, None)
+    assert grader.score_prediction(t_true, {"reachable": "false"}) == (0.0, None)
+    assert grader.normalize_prediction(t_false, {"reachable": "false"}) == {"reachable": False}
+
+    now = datetime.now(timezone.utc)
+    r_base = EvalResult(
+        task_id="p__base",
+        pair_id="p",
+        pair_role=PairRole.BASE,
+        edit_type=EditType.VALVE_STATE_FLIP,
+        difficulty_tier=DifficultyTier.EASY,
+        task_type=TaskType.FLOW_REACHABILITY,
+        model_id="m",
+        prompt_mode="multimodal",
+        raw_response='{"reachable": "false"}',
+        parsed_json={"reachable": False},
+        parse_success=True,
+        primary_score=1.0,
+        latency_ms=10,
+        timestamp_utc=now,
+    )
+    r_edit = EvalResult(
+        task_id="p__edit",
+        pair_id="p",
+        pair_role=PairRole.EDIT,
+        edit_type=EditType.VALVE_STATE_FLIP,
+        difficulty_tier=DifficultyTier.EASY,
+        task_type=TaskType.FLOW_REACHABILITY,
+        model_id="m",
+        prompt_mode="multimodal",
+        raw_response='{"reachable": "false"}',
+        parsed_json={"reachable": False},
+        parse_success=True,
+        primary_score=0.0,
+        latency_ms=10,
+        timestamp_utc=now,
+    )
+    assert (
+        grader.classify_error(r_edit, t_true, paired_result=r_base)
+        == ErrorCategory.VISUAL_BLINDNESS_VALVE
+    )
+
+
+class _StreamingReasoningProvider(VLMProvider):
+    supports_reasoning_stream: bool = True
+
+    def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        image_path: Path | None = None,
+        temperature: float = 0.0,
+        max_output_tokens: int = 32768,
+        on_reasoning_chunk: Any = None,
+    ) -> dict[str, Any]:
+        chunks = ["Step 1: inspect valves. ", "Step 2: trace flow."]
+        for ch in chunks:
+            if on_reasoning_chunk is not None:
+                on_reasoning_chunk(ch)
+        return {
+            "raw_response": '{"reachable": "false"}',
+            "reasoning": "".join(chunks),
+            "finish_reason": "stop",
+            "latency_ms": 2345,
+            "input_tokens": 120,
+            "output_tokens": 45,
+            "reasoning_tokens": 30,
+        }
+
+
+def test_reasoning_stream_and_cache_request_logs(tmp_path: Path) -> None:
+    ds_dir = tmp_path / "dataset"
+    generate_dataset(
+        tiers=["easy"],
+        seed=42,
+        diagrams_per_tier=1,
+        output_dir=ds_dir,
+        task_types=[TaskType.FLOW_REACHABILITY.value],
+        edit_types=[EditType.VALVE_STATE_FLIP.value],
+    )
+    manifest_path = ds_dir / "pid_easy_42" / "manifest.json"
+    cache = ResponseCache(tmp_path / "database.sqlite")
+    events: list[dict[str, Any]] = []
+
+    runner = EvalRunner(
+        cache=cache,
+        rpm=0,
+        provider_factory=lambda _p, _m: _StreamingReasoningProvider("reasoner"),
+        sleep_fn=lambda _s: None,
+    )
+    results = runner.run(
+        manifest_path=manifest_path,
+        output_jsonl=tmp_path / "eval.jsonl",
+        models=[{"enabled": True, "provider": "openrouter", "model_id": "reasoner"}],
+        include_blind_baseline=False,
+        max_calls=1,
+        progress_callback=events.append,
+    )
+    assert len(results) == 1
+    assert results[0].parsed_json == {"reachable": False}
+    assert results[0].finish_reason == "stop"
+    assert results[0].reasoning_tokens == 30
+
+    # Reasoning chunks were streamed to progress_callback
+    reasoning_events = [e for e in events if e["stage"] == "item_reasoning"]
+    assert "".join(e["chunk"] for e in reasoning_events) == "Step 1: inspect valves. Step 2: trace flow."
+
+    # Request log table recorded timestamped request (with image_filename only),
+    # clean response JSON (without reasoning), and separated thinking_tokens
+    logs = cache.get_request_logs()
+    assert len(logs) == 1
+    entry = logs[0]
+    assert entry["timestamp_utc"]
+    assert entry["source"] == "live"
+    assert entry["request"]["image_filename"] is not None
+    assert entry["request"]["image_filename"].endswith(".png")
+    assert "system_prompt" in entry["request"]
+    assert "user_prompt" in entry["request"]
+    assert "reasoning" not in entry["response"]
+    assert entry["response"]["finish_reason"] == "stop"
+    assert entry["thinking_tokens"] == "Step 1: inspect valves. Step 2: trace flow."
+
+    # responses table must not store thinking tokens
+    cached_resp = cache.get(entry["cache_key"])
+    assert cached_resp is not None
+    assert "reasoning" not in cached_resp
+    assert cached_resp["raw_response"] == '{"reachable": "false"}'
+
+
+def test_cli_evaluate_shows_time_elapsed_in_seconds(tmp_path: Path, monkeypatch: Any) -> None:
+    from typer.testing import CliRunner
+    from valvecheck.cli import app
+    import valvecheck.eval.runner as runner_mod
+
+    ds_dir = tmp_path / "dataset"
+    generate_dataset(
+        tiers=["easy"],
+        seed=42,
+        diagrams_per_tier=1,
+        output_dir=ds_dir,
+        task_types=[TaskType.FLOW_REACHABILITY.value],
+        edit_types=[EditType.VALVE_STATE_FLIP.value],
+    )
+    manifest_path = ds_dir / "pid_easy_42" / "manifest.json"
+    cfg_path = tmp_path / "bench.yaml"
+    cfg_path.write_text(
+        "\n".join(
+            [
+                "seed: 42",
+                f"output_dir: {tmp_path.as_posix()}/out",
+                "evaluation:",
+                f"  dataset: {manifest_path.as_posix()}",
+                f"  results_dir: {tmp_path.as_posix()}/out/results",
+                "  rpm: 0",
+                "  temperature: 0.0",
+                "  max_output_tokens: 32768",
+                "  include-blind-baseline: false",
+                "  retry: false",
+                "  max_calls: 1",
+                "  models:",
+                "    - enabled: true",
+                "      provider: openrouter",
+                "      model_id: reasoner",
+                "      base_url: https://openrouter.ai/api/v1",
+                "      api_key_env: OPENROUTER_API_KEY",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(
+        runner_mod,
+        "create_provider",
+        lambda *_a, **_kw: _StreamingReasoningProvider("reasoner"),
+    )
+    cli_runner = CliRunner()
+    res = cli_runner.invoke(app, ["evaluate", "--config", str(cfg_path)])
+    assert res.exit_code == 0, res.output
+    assert "time elapsed 2.35s" in res.output
+    assert "LIVE (" not in res.output
+    assert (tmp_path / "out" / "database.sqlite").is_file()
+    res_dir = tmp_path / "out" / "results" / "pid_easy_42_results"
+    assert (res_dir / "eval_results.jsonl").is_file()
+    assert (res_dir / "diagnostic_report.md").is_file()
+    assert (res_dir / "failure_gallery.md").is_file()
+    assert (res_dir / "task_gallery.md").is_file()

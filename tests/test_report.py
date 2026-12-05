@@ -1,7 +1,6 @@
-"""Tests for MetricsAggregator, ChartBuilder, ReportGenerator, SpotCheckExporter, and CLI."""
+"""Tests for MetricsAggregator, ChartBuilder, ReportGenerator, and CLI."""
 from __future__ import annotations
 
-import csv
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +18,6 @@ from valvecheck.schemas import (
     PairRole,
     TaskType,
 )
-from valvecheck.validation import SpotCheckExporter
 
 
 def _make_eval_result(
@@ -64,7 +62,7 @@ def test_metrics_charts_and_report_generation(tmp_path: Path) -> None:
         output_dir=ds_dir,
         edit_types=[EditType.VALVE_STATE_FLIP.value],
     )
-    manifest_path = ds_dir / "manifest.json"
+    manifest_path = ds_dir / "pid_easy_42" / "manifest.json"
     paired = [t for t in ds_manifest.tasks if t.pair_id is not None]
     base_t = next(t for t in paired if t.pair_role == PairRole.BASE)
     edit_t = next(t for t in paired if t.pair_role == PairRole.EDIT)
@@ -124,6 +122,13 @@ def test_metrics_charts_and_report_generation(tmp_path: Path) -> None:
     )
     assert report_path.exists()
     assert gallery_path.exists()
+    task_gallery_path = report_dir / "task_gallery.md"
+    assert task_gallery_path.exists()
+    task_gallery_text = task_gallery_path.read_text(encoding="utf-8")
+    assert "ValveCheck Task Gallery" in task_gallery_text
+    assert base_t.task_id in task_gallery_text
+    assert edit_t.task_id in task_gallery_text
+    assert standalone_t.task_id in task_gallery_text
     assert "Executive Leaderboard" in report_path.read_text(encoding="utf-8")
     assert "VISUAL_BLINDNESS_VALVE" in gallery_path.read_text(encoding="utf-8")
     for fname in (
@@ -133,43 +138,6 @@ def test_metrics_charts_and_report_generation(tmp_path: Path) -> None:
         "fig4_multimodal_vs_blind.png",
     ):
         assert (report_dir / "charts" / fname).exists()
-
-    # Spot-check exporter + CLI report/export-spotcheck smoke
-    runner = CliRunner()
-    val_dir = tmp_path / "validation"
-    res_sc = runner.invoke(
-        app,
-        [
-            "export-spotcheck",
-            "--dataset",
-            str(manifest_path),
-            "--count",
-            "5",
-            "--output-dir",
-            str(val_dir),
-        ],
-    )
-    assert res_sc.exit_code == 0, res_sc.output
-    csv_path = val_dir / "spot_check.csv"
-    html_path = val_dir / "spot_check.html"
-    assert csv_path.exists() and html_path.exists()
-    with csv_path.open(encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    assert len(rows) == ds_manifest.total_diagrams
-
-    res_rep = runner.invoke(
-        app,
-        [
-            "report",
-            "--results",
-            str(results_jsonl),
-            "--output-dir",
-            str(tmp_path / "report_cli"),
-            "--dataset",
-            str(manifest_path),
-        ],
-    )
-    assert res_rep.exit_code == 0, res_rep.output
 
 
 def test_cli_help_lists_command_args() -> None:
@@ -184,20 +152,19 @@ def test_cli_help_lists_command_args() -> None:
         "--tier",
         "[SEEDS...]",
         "--dataset",
-        "--count",
-        "--output-dir",
-        "--dry-run",
+        "--output",
         "--max-calls",
         "--retry",
         "<true|false>",
-        "--results",
     ):
         assert token in res.output, f"Missing {token!r} in --help output"
 
     assert "--install-completion" not in res.output
     assert "--show-completion" not in res.output
+    assert "export-spotcheck" not in res.output
+    assert "\n  report " not in res.output
 
-    for subcmd in ("generate", "validate", "export-spotcheck", "evaluate", "report", "run-all"):
+    for subcmd in ("generate", "validate", "evaluate", "run-all"):
         sub_res = runner.invoke(app, [subcmd, "--help"])
         assert sub_res.exit_code == 0, sub_res.output
 
@@ -207,7 +174,7 @@ def test_cli_help_lists_command_args() -> None:
     assert "Config file not found" in missing_cfg.output
 
     # Invalid boolean for --retry must fail
-    bad_retry = runner.invoke(app, ["evaluate", "--retry", "maybe", "--dry-run"])
+    bad_retry = runner.invoke(app, ["evaluate", "--retry", "maybe"])
     assert bad_retry.exit_code != 0
     assert "Invalid boolean value" in bad_retry.output
 
@@ -242,7 +209,7 @@ def test_cli_validate_fail_proof_and_expressive(tmp_path: Path) -> None:
     assert "Validation passed" in res_dir.output
 
     # 4. Tamper with an artifact and verify hash mismatch is reported cleanly
-    png_file = out_dir / "diagram_77" / "pid_easy_77" / "pid_easy_77.png"
+    png_file = out_dir / "pid_easy_77" / "base" / "pid_easy_77.png"
     png_file.write_bytes(b"corrupted")
     res_bad = runner.invoke(app, ["validate", "--dataset", str(out_dir)])
     assert res_bad.exit_code == 1

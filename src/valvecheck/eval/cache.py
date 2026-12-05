@@ -18,13 +18,36 @@ class ResponseCache:
         with sqlite3.connect(self.db_path) as conn:
             conn.execute(
                 """
-                CREATE TABLE IF NOT EXISTS responses (
+                CREATE TABLE IF NOT EXISTS cache (
                     cache_key TEXT PRIMARY KEY,
                     payload_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS request_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp_utc TEXT NOT NULL,
+                    cache_key TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
+                    task_id TEXT NOT NULL,
+                    prompt_mode TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    request_json TEXT NOT NULL,
+                    response_json TEXT NOT NULL,
+                    thinking_tokens TEXT
+                )
+                """
+            )
+            cols = {
+                row[1]
+                for row in conn.execute("PRAGMA table_info(request_logs)").fetchall()
+            }
+            if "thinking_tokens" not in cols:
+                conn.execute("ALTER TABLE request_logs ADD COLUMN thinking_tokens TEXT")
             conn.commit()
 
     def make_key(
@@ -55,7 +78,7 @@ class ResponseCache:
     def get(self, cache_key: str) -> dict[str, Any] | None:
         with sqlite3.connect(self.db_path) as conn:
             row = conn.execute(
-                "SELECT payload_json FROM responses WHERE cache_key = ?",
+                "SELECT payload_json FROM cache WHERE cache_key = ?",
                 (cache_key,),
             ).fetchone()
         if row is None:
@@ -64,13 +87,99 @@ class ResponseCache:
 
     def set(self, cache_key: str, payload: dict[str, Any]) -> None:
         now = datetime.now(timezone.utc).isoformat()
-        encoded = json.dumps(payload, sort_keys=True)
+        clean_payload = {k: v for k, v in payload.items() if k != "reasoning"}
+        encoded = json.dumps(clean_payload, sort_keys=True)
         with sqlite3.connect(self.db_path) as conn:
             conn.execute(
                 """
-                INSERT OR REPLACE INTO responses (cache_key, payload_json, created_at)
+                INSERT OR REPLACE INTO cache (cache_key, payload_json, created_at)
                 VALUES (?, ?, ?)
                 """,
                 (cache_key, encoded, now),
             )
             conn.commit()
+
+    def log_request(
+        self,
+        *,
+        cache_key: str,
+        provider: str,
+        model_id: str,
+        task_id: str,
+        prompt_mode: str,
+        source: str,
+        request_payload: dict[str, Any],
+        response_payload: dict[str, Any],
+        thinking_tokens: str | None = None,
+    ) -> None:
+        """Append a timestamped audit entry for every request, response, and separated thinking tokens."""
+        now = datetime.now(timezone.utc).isoformat()
+        separated_thinking = (
+            thinking_tokens
+            if thinking_tokens is not None
+            else response_payload.get("reasoning")
+        )
+        clean_response = {k: v for k, v in response_payload.items() if k != "reasoning"}
+        req_encoded = json.dumps(request_payload, sort_keys=True)
+        resp_encoded = json.dumps(clean_response, sort_keys=True)
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO request_logs (
+                    timestamp_utc,
+                    cache_key,
+                    provider,
+                    model_id,
+                    task_id,
+                    prompt_mode,
+                    source,
+                    request_json,
+                    response_json,
+                    thinking_tokens
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    now,
+                    cache_key,
+                    provider,
+                    model_id,
+                    task_id,
+                    prompt_mode,
+                    source,
+                    req_encoded,
+                    resp_encoded,
+                    separated_thinking,
+                ),
+            )
+            conn.commit()
+
+    def get_request_logs(self, limit: int | None = None) -> list[dict[str, Any]]:
+        """Read timestamped request/response log entries (oldest first)."""
+        query = (
+            "SELECT id, timestamp_utc, cache_key, provider, model_id, task_id, "
+            "prompt_mode, source, request_json, response_json, thinking_tokens "
+            "FROM request_logs ORDER BY id ASC"
+        )
+        params: tuple[Any, ...] = ()
+        if limit is not None:
+            query += " LIMIT ?"
+            params = (limit,)
+        with sqlite3.connect(self.db_path) as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [
+            {
+                "id": r[0],
+                "timestamp_utc": r[1],
+                "cache_key": r[2],
+                "provider": r[3],
+                "model_id": r[4],
+                "task_id": r[5],
+                "prompt_mode": r[6],
+                "source": r[7],
+                "request": json.loads(r[8]),
+                "response": json.loads(r[9]),
+                "thinking_tokens": r[10],
+            }
+            for r in rows
+        ]

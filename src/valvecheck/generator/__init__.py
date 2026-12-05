@@ -3,9 +3,11 @@ from valvecheck.generator.mutator import CounterfactualMutator
 from valvecheck.generator.pipeline import (
     BUNDLE_ARTIFACTS_SUBDIR,
     bundle_paths,
+    dataset_run_dir,
     generate_dataset,
     generate_one,
-    seed_run_dir,
+    resolve_tiers,
+    role_bundle_paths,
     validate_cli_family,
 )
 from valvecheck.generator.tagger import TagAllocator
@@ -17,7 +19,9 @@ __all__ = [
     "FAMILIES_BY_TIER",
     "TIER_BUDGETS",
     "bundle_paths",
-    "seed_run_dir",
+    "dataset_run_dir",
+    "resolve_tiers",
+    "role_bundle_paths",
     "generate_one",
     "generate_dataset",
     "validate_cli_family",

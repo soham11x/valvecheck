@@ -11,7 +11,6 @@ from pathlib import Path
 import networkx as nx
 from PIL import ImageFont
 
-from valvecheck.config import load_renderer_long_side_px
 from valvecheck.renderer.symbols import (
     ARROW_HALF_LEN,
     ARROW_HALF_W,
@@ -20,6 +19,7 @@ from valvecheck.renderer.symbols import (
     INSTRUMENT_FONT_SIZE,
     JUNCTION_RADIUS,
     ORIENTATION_ANGLES,
+    RENDERER_LONG_SIDE_PX,
     STROKE_PROCESS,
     STROKE_SIGNAL,
     SYMBOL_SPECS,
@@ -629,7 +629,7 @@ def layout(
         node_ports[edge["target"]].add(r["end"])
 
     resolved_long_side = (
-        int(long_side_px) if long_side_px is not None else load_renderer_long_side_px()
+        int(long_side_px) if long_side_px is not None else RENDERER_LONG_SIDE_PX
     )
     render_scale = resolved_long_side / max(width, height)
     min_sep_centerline = (MIN_STROKE_SEP_PX / render_scale) + STROKE_PROCESS
@@ -822,7 +822,7 @@ def audit(g, nodes_by_id=None, long_side_px: int | None = None):
         else int(
             g.get("long_side_px")
             or (g.get("visual_metrics") or {}).get("long_side_px")
-            or load_renderer_long_side_px()
+            or RENDERER_LONG_SIDE_PX
         )
     )
     g["long_side_px"] = resolved_long_side

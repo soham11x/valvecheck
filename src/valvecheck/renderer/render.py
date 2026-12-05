@@ -18,7 +18,6 @@ from pathlib import Path
 from PIL import Image
 
 from valvecheck.generator.motifs import EQUIPMENT, MOTIF_LIBRARY_VERSION
-from valvecheck.config import load_renderer_long_side_px
 from valvecheck.renderer.layout import resolve_font
 from valvecheck.renderer.symbols import (
     ARROW_PATH_D,
@@ -29,6 +28,8 @@ from valvecheck.renderer.symbols import (
     ORIENTATION_ANGLES,
     PAPER,
     PIPE,
+    RENDERER_BACKEND,
+    RENDERER_LONG_SIDE_PX,
     STROKE_PROCESS,
     STROKE_SIGNAL,
     STROKE_SYMBOL,
@@ -447,7 +448,7 @@ def assemble_svg_and_rasterize(
         else int(
             g.get("long_side_px")
             or (g.get("visual_metrics") or {}).get("long_side_px")
-            or load_renderer_long_side_px()
+            or RENDERER_LONG_SIDE_PX
         )
     )
     scale = resolved_long_side / max(w, h)
@@ -512,7 +513,7 @@ def assemble_svg_and_rasterize(
         font_family=font_family,
         font_path=font_path,
         font_hash=font_hash,
-        backend="resvg-py",
+        backend=RENDERER_BACKEND,
     )
 
 
@@ -531,6 +532,7 @@ def publish(
     diagram_id_override=None,
     counterfactual_meta=None,
     long_side_px: int | None = None,
+    bundle_dir_override: Path | None = None,
 ):
     from valvecheck.dexpi.semantic import SEMANTIC_MAPPING_VERSION
 
@@ -550,7 +552,7 @@ def publish(
     font_hash = rendered["font_hash"]
     backend = rendered["backend"]
 
-    bundle_dir = folder / name
+    bundle_dir = Path(bundle_dir_override) if bundle_dir_override is not None else (folder / name)
     artifacts_subdir = "artifacts"
     source_file = f"{artifacts_subdir}/{name}.dexpi.json"
     g["semantic_source"] = source_file

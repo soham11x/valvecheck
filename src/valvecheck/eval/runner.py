@@ -74,10 +74,20 @@ class EvalRunner:
         max_output_tokens: int,
         max_retries: int = 4,
         on_retry: Callable[[int, int, float, Exception], None] | None = None,
+        on_reasoning_chunk: Callable[[str], None] | None = None,
     ) -> dict[str, Any]:
         delay = 2.0
         for attempt in range(max_retries + 1):
             try:
+                if getattr(provider, "supports_reasoning_stream", False):
+                    return provider.generate(
+                        system_prompt=SYSTEM_PROMPT,
+                        user_prompt=user_prompt,
+                        image_path=image_path,
+                        temperature=temperature,
+                        max_output_tokens=max_output_tokens,
+                        on_reasoning_chunk=on_reasoning_chunk,
+                    )
                 return provider.generate(
                     system_prompt=SYSTEM_PROMPT,
                     user_prompt=user_prompt,
@@ -101,10 +111,9 @@ class EvalRunner:
         models: list[dict[str, str]],
         include_blind_baseline: bool = True,
         blind_baseline_count: int | None = None,
-        dry_run: bool = False,
         max_calls: int | None = None,
         temperature: float = 0.0,
-        max_output_tokens: int = 256,
+        max_output_tokens: int = 32768,
         retry: bool = True,
         progress_callback: Callable[[dict[str, Any]], None] | None = None,
     ) -> list[EvalResult]:
@@ -132,7 +141,8 @@ class EvalRunner:
         plan: list[tuple[dict[str, str], str, TaskRecord, Path | None, str, str]] = []
         image_hash_cache: dict[str, str] = {}
 
-        for model_cfg in models:
+        active_models = [m for m in models if m.get("enabled", True)]
+        for model_cfg in active_models:
             provider_name = model_cfg["provider"]
             model_id = model_cfg["model_id"]
             modes = ["multimodal", "text_only"] if include_blind_baseline else ["multimodal"]
@@ -173,16 +183,6 @@ class EvalRunner:
         multimodal_count = sum(1 for _, m, *_ in plan if m == "multimodal")
         text_only_count = sum(1 for _, m, *_ in plan if m == "text_only")
 
-        if dry_run:
-            self.last_dry_run_summary = {
-                "total_planned": len(plan),
-                "cached": cached_count,
-                "uncached_api_calls": uncached_count,
-                "multimodal": multimodal_count,
-                "text_only": text_only_count,
-            }
-            return []
-
         if progress_callback is not None:
             progress_callback(
                 {
@@ -192,11 +192,11 @@ class EvalRunner:
                     "text_only": text_only_count,
                     "cached": cached_count,
                     "uncached": uncached_count,
-                    "models": [m["model_id"] for m in models],
+                    "models": [m["model_id"] for m in active_models],
                 }
             )
 
-        providers: dict[tuple[str, str], VLMProvider] = {}
+        providers: dict[tuple[str, str, str | None], VLMProvider] = {}
         results_with_tasks: list[tuple[EvalResult, TaskRecord]] = []
         live_calls = 0
         skipped_count = 0
@@ -222,10 +222,32 @@ class EvalRunner:
                     }
                 )
 
+            request_payload = {
+                "provider": provider_name,
+                "model_id": model_id,
+                "task_id": task.task_id,
+                "prompt_mode": mode,
+                "system_prompt": SYSTEM_PROMPT,
+                "user_prompt": user_prompt,
+                "image_filename": img_path.name if img_path is not None else None,
+                "temperature": temperature,
+                "max_output_tokens": max_output_tokens,
+            }
+
             cached = self.cache.get(cache_key)
             if cached is not None:
                 payload = cached
                 source = "cached"
+                self.cache.log_request(
+                    cache_key=cache_key,
+                    provider=provider_name,
+                    model_id=model_id,
+                    task_id=task.task_id,
+                    prompt_mode=mode,
+                    source=source,
+                    request_payload=request_payload,
+                    response_payload=payload,
+                )
                 if progress_callback is None:
                     print(
                         f"[{idx}/{total_plan}] {model_id} ({mode}) {task.task_id} -> CACHED",
@@ -234,9 +256,18 @@ class EvalRunner:
             else:
                 if max_calls is not None and live_calls >= max_calls:
                     continue
-                pkey = (provider_name, model_id)
+                pkey = (provider_name, model_id, model_cfg.get("base_url"))
                 if pkey not in providers:
-                    providers[pkey] = self._provider_factory(provider_name, model_id)
+                    if self._provider_factory is create_provider:
+                        providers[pkey] = create_provider(
+                            provider_name,
+                            model_id,
+                            base_url=model_cfg.get("base_url"),
+                            api_key=model_cfg.get("api_key"),
+                            env_var=model_cfg.get("api_key_env"),
+                        )
+                    else:
+                        providers[pkey] = self._provider_factory(provider_name, model_id)
 
                 if min_interval > 0 and last_call_ts is not None:
                     elapsed = time.monotonic() - last_call_ts
@@ -267,6 +298,20 @@ class EvalRunner:
                             flush=True,
                         )
 
+                def _on_reasoning(chunk_text: str) -> None:
+                    if progress_callback is not None:
+                        progress_callback(
+                            {
+                                "stage": "item_reasoning",
+                                "idx": idx,
+                                "total": total_plan,
+                                "model_id": model_id,
+                                "mode": mode,
+                                "task_id": task.task_id,
+                                "chunk": chunk_text,
+                            }
+                        )
+
                 try:
                     payload = self._call_with_backoff(
                         providers[pkey],
@@ -276,10 +321,21 @@ class EvalRunner:
                         max_output_tokens=max_output_tokens,
                         max_retries=max_retries,
                         on_retry=_on_retry,
+                        on_reasoning_chunk=_on_reasoning,
                     )
                 except Exception as exc:
                     skipped_count += 1
                     err_str = f"{type(exc).__name__}: {exc}"
+                    self.cache.log_request(
+                        cache_key=cache_key,
+                        provider=provider_name,
+                        model_id=model_id,
+                        task_id=task.task_id,
+                        prompt_mode=mode,
+                        source="error",
+                        request_payload=request_payload,
+                        response_payload={"error": err_str},
+                    )
                     if progress_callback is not None:
                         progress_callback(
                             {
@@ -301,17 +357,33 @@ class EvalRunner:
 
                 last_call_ts = time.monotonic()
                 live_calls += 1
-                self.cache.set(cache_key, payload)
+                thinking_text = payload.get("reasoning")
+                clean_payload = {k: v for k, v in payload.items() if k != "reasoning"}
+                self.cache.set(cache_key, clean_payload)
                 source = "live"
+                self.cache.log_request(
+                    cache_key=cache_key,
+                    provider=provider_name,
+                    model_id=model_id,
+                    task_id=task.task_id,
+                    prompt_mode=mode,
+                    source=source,
+                    request_payload=request_payload,
+                    response_payload=clean_payload,
+                    thinking_tokens=thinking_text,
+                )
                 if progress_callback is None:
+                    elapsed_s = float(payload.get("latency_ms", 0)) / 1000.0
                     print(
                         f"[{idx}/{total_plan}] {model_id} ({mode}) {task.task_id} -> "
-                        f"LIVE ({payload.get('latency_ms', 0)} ms)",
+                        f"time elapsed {elapsed_s:.2f}s",
                         flush=True,
                     )
 
             raw_response = str(payload.get("raw_response", ""))
             parsed_json, parse_success = self.grader.parse_json(raw_response)
+            if parse_success:
+                parsed_json = self.grader.normalize_prediction(task, parsed_json)
             primary_score, secondary_score = self.grader.score_prediction(
                 task, parsed_json if parse_success else None
             )
@@ -329,6 +401,8 @@ class EvalRunner:
                         "latency_ms": int(payload.get("latency_ms", 0)),
                         "parse_success": parse_success,
                         "primary_score": primary_score,
+                        "finish_reason": payload.get("finish_reason"),
+                        "reasoning_tokens": payload.get("reasoning_tokens"),
                     }
                 )
 
@@ -356,6 +430,8 @@ class EvalRunner:
                 latency_ms=int(payload.get("latency_ms", 0)),
                 input_tokens=payload.get("input_tokens"),
                 output_tokens=payload.get("output_tokens"),
+                reasoning_tokens=payload.get("reasoning_tokens"),
+                finish_reason=payload.get("finish_reason"),
                 timestamp_utc=ts,
             )
             results_with_tasks.append((res, task))
@@ -397,8 +473,9 @@ class EvalRunner:
             )
         output_jsonl = Path(output_jsonl)
         output_jsonl.parent.mkdir(parents=True, exist_ok=True)
-        lines = [r.model_dump_json() for r in final_results]
-        output_jsonl.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        if final_results or not output_jsonl.exists() or output_jsonl.stat().st_size == 0:
+            lines = [r.model_dump_json() for r in final_results]
+            output_jsonl.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
         self.last_run_summary = {
             "total_planned": total_plan,
             "completed": len(final_results),

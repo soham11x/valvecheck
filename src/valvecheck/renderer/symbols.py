@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 SYMBOL_LIBRARY_VERSION = "4.0.0"
+RENDERER_LONG_SIDE_PX = 1500
+RENDERER_BACKEND = "resvg-py"
 
 PIPE = "#172e38"
 BLUE = "#215e79"

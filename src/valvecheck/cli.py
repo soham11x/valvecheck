@@ -28,9 +28,9 @@ from valvecheck.config import (
     require_config,
 )
 from valvecheck.eval import EvalRunner, ResponseCache
-from valvecheck.generator.pipeline import generate_dataset, seed_run_dir
+from valvecheck.generator.pipeline import dataset_run_dir, generate_dataset, resolve_tiers
 from valvecheck.report import ReportGenerator
-from valvecheck.validation import SpotCheckExporter, SVGAuditor
+from valvecheck.validation import SVGAuditor
 
 
 def _load_cfg_or_error(config: Path) -> dict[str, Any]:
@@ -146,7 +146,7 @@ console = Console()
 
 
 def _resolve_manifest_paths(dataset: Path) -> list[Path]:
-    """Resolve one or all per-seed manifest paths from a file or directory."""
+    """Resolve one or all per-run manifest paths from a file or directory."""
     target = dataset
     if target.is_file():
         return [target]
@@ -154,7 +154,7 @@ def _resolve_manifest_paths(dataset: Path) -> list[Path]:
         direct = target / "manifest.json"
         if direct.is_file():
             return [direct]
-        candidates = sorted(target.glob("diagram_*/manifest.json"))
+        candidates = sorted(target.glob("pid_*/manifest.json"))
         if candidates:
             return candidates
         bundle_manifests = sorted(target.glob("*.manifest.json"))
@@ -162,39 +162,8 @@ def _resolve_manifest_paths(dataset: Path) -> list[Path]:
             return bundle_manifests
         return []
     if target.name == "manifest.json" and target.parent.is_dir():
-        return sorted(target.parent.glob("diagram_*/manifest.json"))
+        return sorted(target.parent.glob("pid_*/manifest.json"))
     return []
-
-
-def _resolve_manifest_path(dataset: Path) -> Path:
-    """Resolve explicit manifest path, directory, or fall back to the latest per-seed manifest."""
-    if dataset.is_file():
-        return dataset
-    if dataset.is_dir():
-        direct = dataset / "manifest.json"
-        if direct.is_file():
-            return direct
-        candidates = sorted(
-            dataset.glob("diagram_*/manifest.json"),
-            key=lambda p: p.stat().st_mtime,
-            reverse=True,
-        )
-        if candidates:
-            return candidates[0]
-        bundle_manifests = sorted(dataset.glob("*.manifest.json"))
-        if bundle_manifests:
-            return bundle_manifests[0]
-        return dataset
-    dataset_root = dataset.parent
-    if dataset_root.is_dir():
-        candidates = sorted(
-            dataset_root.glob("diagram_*/manifest.json"),
-            key=lambda p: p.stat().st_mtime,
-            reverse=True,
-        )
-        if candidates:
-            return candidates[0]
-    return dataset
 
 
 @app.command(context_settings={"allow_extra_args": True, "ignore_unknown_options": False})
@@ -206,14 +175,14 @@ def generate(
     seed: Optional[list[int]] = typer.Option(
         None, "--seed", help="One or more integer seeds (defaults to config seed)"
     ),
-    tier: Optional[str] = typer.Option(
-        None, "--tier", help="Difficulty tier: easy, medium, hard, or all (defaults to config dataset.tiers)"
+    tier: Optional[list[str]] = typer.Option(
+        None, "--tier", help="Difficulty tier: easy, medium, hard, or all (if repeated, only the last is used)"
     ),
     output: Optional[Path] = typer.Option(
         None, "--output", help="Dataset output directory (defaults to config dataset.output)"
     ),
 ) -> None:
-    """Generate validated graph-first P&ID diagram bundles (one diagram_<seed> folder per seed)."""
+    """Generate validated graph-first P&ID diagram bundles (one pid_<tier>_<seed> folder per seed)."""
     cfg = _load_cfg_or_error(config)
 
     resolved_seeds: list[int] = list(seed or [])
@@ -225,28 +194,18 @@ def generate(
     if not resolved_seeds:
         resolved_seeds = [int(_cfg_require(cfg, "seed"))]
 
-    if tier is not None:
-        tier_norm = tier.strip().lower()
-        if tier_norm == "all":
-            resolved_tiers = ["easy", "medium", "hard"]
-        elif tier_norm in ("easy", "medium", "hard"):
-            resolved_tiers = [tier_norm]
+    try:
+        if tier is not None:
+            tier_label, resolved_tiers = resolve_tiers(tier[-1])
         else:
-            raise typer.BadParameter(
-                f"Invalid tier '{tier}'. Allowed values: easy, medium, hard, or all."
-            )
-    else:
-        raw_tiers = _cfg_require(cfg, "dataset", "tiers")
-        cfg_tiers = [str(t).strip().lower() for t in raw_tiers]
-        invalid = [t for t in cfg_tiers if t not in ("easy", "medium", "hard")]
-        if invalid or not cfg_tiers:
-            raise typer.BadParameter(f"Invalid tiers in config: {cfg_tiers}")
-        resolved_tiers = cfg_tiers
+            raw_tier = _cfg_require(cfg, "dataset", "tier")
+            tier_label, resolved_tiers = resolve_tiers(raw_tier)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--tier") from exc
 
     out_dir = output if output is not None else Path(_cfg_require(cfg, "dataset", "output"))
     task_types = _cfg_require(cfg, "dataset", "task_types")
     edit_types = _cfg_require(cfg, "dataset", "edit_types")
-    long_side_px = int(_cfg_require(cfg, "renderer", "long_side_px"))
 
     seeds_label = ", ".join(str(s) for s in resolved_seeds)
     tiers_label = ", ".join(resolved_tiers)
@@ -304,7 +263,6 @@ def generate(
                 edit_types=edit_types,
                 allow_overwrite=True,
                 progress_callback=_on_progress,
-                long_side_px=long_side_px,
             )
             seed_dt = time.perf_counter() - seed_t0
             total_diagrams += manifest.total_diagrams
@@ -415,56 +373,6 @@ def validate(
     )
 
 
-@app.command("export-spotcheck")
-def export_spotcheck(
-    config: Path = typer.Option(
-        DEFAULT_CONFIG_PATH, "--config", help="Path to YAML benchmark config"
-    ),
-    dataset: Optional[Path] = typer.Option(
-        None,
-        "--dataset",
-        help="Path to dataset manifest.json (defaults to config export_spotcheck.dataset)",
-    ),
-    count: Optional[int] = typer.Option(
-        None, "--count", help="Number of diagrams to sample (defaults to config export_spotcheck.count)"
-    ),
-    output_dir: Optional[Path] = typer.Option(
-        None,
-        "--output-dir",
-        help="Output directory for spot_check.csv and spot_check.html (defaults to config export_spotcheck.output_dir)",
-    ),
-    seed: Optional[int] = typer.Option(
-        None, "--seed", help="Random seed for stratified sampling (defaults to config export_spotcheck.seed)"
-    ),
-) -> None:
-    """Export stratified diagrams to CSV and HTML for human spot-check review."""
-    cfg = _load_cfg_or_error(config)
-    resolved_dataset = (
-        dataset if dataset is not None else Path(_cfg_require(cfg, "export_spotcheck", "dataset"))
-    )
-    resolved_count = (
-        count if count is not None else int(_cfg_require(cfg, "export_spotcheck", "count"))
-    )
-    resolved_out_dir = (
-        output_dir
-        if output_dir is not None
-        else Path(_cfg_require(cfg, "export_spotcheck", "output_dir"))
-    )
-    resolved_seed = (
-        seed if seed is not None else int(_cfg_require(cfg, "export_spotcheck", "seed"))
-    )
-
-    exporter = SpotCheckExporter()
-    csv_path, html_path = exporter.export(
-        manifest_path=_resolve_manifest_path(resolved_dataset),
-        output_csv=resolved_out_dir / "spot_check.csv",
-        output_html=resolved_out_dir / "spot_check.html",
-        count=resolved_count,
-        seed=resolved_seed,
-    )
-    console.print(f"[green]Exported spot-check[/green]: {csv_path} and {html_path}")
-
-
 @app.command()
 def evaluate(
     config: Path = typer.Option(
@@ -476,13 +384,12 @@ def evaluate(
         help="Path to manifest.json or dataset directory (defaults to config evaluation.dataset)",
     ),
     output: Optional[Path] = typer.Option(
-        None, "--output", help="Path to eval_results.jsonl (defaults to config evaluation.output)"
+        None,
+        "--output",
+        help="Root directory for per-dataset results folders (defaults to config evaluation.results_dir)",
     ),
     rpm: Optional[int] = typer.Option(
         None, "--rpm", help="Max API requests per minute (defaults to config evaluation.rpm)"
-    ),
-    dry_run: Optional[bool] = typer.Option(
-        None, "--dry-run", help="Plan evaluation and report cache hits without making API calls"
     ),
     max_calls: Optional[int] = typer.Option(
         None, "--max-calls", help="Maximum number of uncached API calls (defaults to config evaluation.max_calls)"
@@ -494,9 +401,36 @@ def evaluate(
         help="Retry failed requests up to 4 times ('true' or 'false'; defaults to config evaluation.retry)",
     ),
 ) -> None:
-    """Run cached multi-VLM evaluation (and optional text-only blind baseline) on a dataset."""
+    """Run cached multi-VLM evaluation and generate diagnostic reports into results/."""
     cfg = _load_cfg_or_error(config)
     out_root = Path(_cfg_require(cfg, "output_dir"))
+
+    raw_models = _cfg_require(cfg, "evaluation", "models")
+    if not raw_models:
+        raise typer.BadParameter("No models configured under evaluation.models")
+    models = []
+    for entry in raw_models:
+        if "enabled" not in entry or not isinstance(entry["enabled"], bool):
+            raise typer.BadParameter(
+                f"Each entry in evaluation.models must set 'enabled: true|false' (got {entry!r})"
+            )
+        if entry["enabled"]:
+            models.append(entry)
+    if not models:
+        raise typer.BadParameter("No enabled models (enabled: true) found under evaluation.models")
+
+    resolved_rpm = rpm if rpm is not None else int(_cfg_require(cfg, "evaluation", "rpm"))
+    include_blind = bool(_cfg_require(cfg, "evaluation", "include-blind-baseline"))
+    temperature = float(_cfg_require(cfg, "evaluation", "temperature"))
+    max_output_tokens = int(_cfg_require(cfg, "evaluation", "max_output_tokens"))
+    resolved_max_calls = (
+        max_calls if max_calls is not None else _cfg_optional(cfg, "evaluation", "max_calls")
+    )
+    resolved_retry = (
+        _parse_bool_opt(retry, "--retry")
+        if retry is not None
+        else bool(_cfg_require(cfg, "evaluation", "retry"))
+    )
 
     resolved_dataset = (
         dataset if dataset is not None else Path(_cfg_require(cfg, "evaluation", "dataset"))
@@ -508,191 +442,153 @@ def evaluate(
             "Run [cyan]valvecheck generate[/cyan] first or pass [cyan]--dataset <path>[/cyan]."
         )
         raise typer.Exit(code=1)
-    output_jsonl = (
-        output if output is not None else Path(_cfg_require(cfg, "evaluation", "output"))
+
+    results_root = (
+        output if output is not None else Path(_cfg_require(cfg, "evaluation", "results_dir"))
     )
-    cache_path = out_root / "eval" / "cache.sqlite"
+    db_path = out_root / "database.sqlite"
+    runner = EvalRunner(cache=ResponseCache(db_path), rpm=resolved_rpm)
+    report_gen = ReportGenerator()
 
-    models = _cfg_require(cfg, "evaluation", "models")
-    if not models:
-        raise typer.BadParameter("No models configured under evaluation.models")
+    remaining_calls: int | None = int(resolved_max_calls) if resolved_max_calls is not None else None
 
-    resolved_rpm = rpm if rpm is not None else int(_cfg_require(cfg, "evaluation", "rpm"))
-    include_blind = bool(_cfg_require(cfg, "evaluation", "include-blind-baseline"))
-    temperature = float(_cfg_require(cfg, "evaluation", "temperature"))
-    max_output_tokens = int(_cfg_require(cfg, "evaluation", "max_output_tokens"))
-    resolved_dry_run = (
-        dry_run if dry_run is not None else bool(_cfg_require(cfg, "evaluation", "dry_run"))
-    )
-    resolved_max_calls = (
-        max_calls if max_calls is not None else _cfg_optional(cfg, "evaluation", "max_calls")
-    )
-    resolved_retry = (
-        _parse_bool_opt(retry, "--retry")
-        if retry is not None
-        else bool(_cfg_require(cfg, "evaluation", "retry"))
-    )
+    for mp in manifest_paths:
+        run_results_dir = results_root / f"{mp.parent.name}_results"
+        output_jsonl = run_results_dir / "eval_results.jsonl"
+        t0 = time.perf_counter()
 
-    runner = EvalRunner(cache=ResponseCache(cache_path), rpm=resolved_rpm)
-    t0 = time.perf_counter()
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[bold blue]{task.description}"),
+            BarColumn(bar_width=28),
+            MofNCompleteColumn(),
+            TextColumn("[dim]· elapsed[/dim]"),
+            TimeElapsedColumn(),
+            console=console,
+            transient=True,
+        ) as progress:
+            prog_task: Any = None
+            reasoning_chars = 0
 
-    with Progress(
-        SpinnerColumn(),
-        TextColumn("[bold blue]{task.description}"),
-        BarColumn(bar_width=28),
-        MofNCompleteColumn(),
-        TextColumn("[dim]· elapsed[/dim]"),
-        TimeElapsedColumn(),
-        console=console,
-        transient=True,
-    ) as progress:
-        prog_task: Any = None
+            def _on_progress(event: dict[str, Any]) -> None:
+                nonlocal prog_task, reasoning_chars
+                stage = event.get("stage")
+                if stage == "plan_ready":
+                    total = int(event["total_planned"])
+                    mm = int(event["multimodal"])
+                    to = int(event["text_only"])
+                    cached_n = int(event["cached"])
+                    uncached_n = int(event["uncached"])
+                    models_lbl = ", ".join(event.get("models", []))
+                    blind_lbl = "enabled" if include_blind else "disabled"
+                    retry_lbl = "on (max 4)" if resolved_retry else "off (skip on error)"
+                    progress.console.print(
+                        f"[bold cyan]Starting ValveCheck evaluation[/bold cyan] "
+                        f"[dim]({mp.parent.name}) |[/dim] total tasks: [bold]{total}[/bold] "
+                        f"([cyan]{mm} multimodal[/cyan], [magenta]{to} text_only[/magenta]) "
+                        f"[dim]|[/dim] cached: [bold]{cached_n}[/bold], uncached: [bold]{uncached_n}[/bold]\n"
+                        f"  [dim]models:[/dim] [bold]{models_lbl}[/bold] "
+                        f"[dim]| rpm:[/dim] [bold]{resolved_rpm}[/bold] "
+                        f"[dim]| blind baseline:[/dim] [bold]{blind_lbl}[/bold] "
+                        f"[dim]| retry:[/dim] [bold]{retry_lbl}[/bold]"
+                    )
+                    prog_task = progress.add_task("Evaluating...", total=max(total, 1))
+                elif stage == "item_start" and prog_task is not None:
+                    reasoning_chars = 0
+                    progress.update(
+                        prog_task,
+                        description=f"[{event['idx']}/{event['total']}] {event['model_id']} ({event['mode']}) · {event['task_id']}",
+                    )
+                elif stage == "item_reasoning" and prog_task is not None:
+                    reasoning_chars += len(str(event.get("chunk", "")))
+                    progress.update(
+                        prog_task,
+                        description=(
+                            f"[{event['idx']}/{event['total']}] {event['model_id']} ({event['mode']}) · "
+                            f"{event['task_id']} [dim](thinking: {reasoning_chars} chars)[/dim]"
+                        ),
+                    )
+                elif stage == "item_retry":
+                    progress.console.print(
+                        f"  [yellow]↻[/yellow] [{event['idx']}/{event['total']}] "
+                        f"Retry {event['attempt']}/{event['max_retries']} in {event['delay']:.0f}s "
+                        f"for [bold]{event['task_id']}[/bold] ({event['mode']}) — [yellow]{event['error']}[/yellow]"
+                    )
+                elif stage == "item_skipped":
+                    if prog_task is not None:
+                        progress.advance(prog_task, 1)
+                    progress.console.print(
+                        f"  [red]✗[/red] [{event['idx']}/{event['total']}] "
+                        f"Skipped [bold]{event['task_id']}[/bold] ({event['model_id']} · {event['mode']}) "
+                        f"— [red]{event['error']}[/red]"
+                    )
+                elif stage == "item_done":
+                    if prog_task is not None:
+                        progress.advance(prog_task, 1)
+                    elapsed_s = float(event["latency_ms"]) / 1000.0
+                    src_lbl = (
+                        "[dim]CACHED[/dim]"
+                        if event["source"] == "cached"
+                        else f"[cyan]time elapsed {elapsed_s:.2f}s[/cyan]"
+                    )
+                    score_lbl = f"score={event['primary_score']:.2f}" if event["parse_success"] else "[red]JSON_ERR[/red]"
+                    fr = str(event.get("finish_reason") or "").lower()
+                    trunc_lbl = " · [yellow]truncated[/yellow]" if fr in ("length", "max_tokens") else ""
+                    progress.console.print(
+                        f"  [green]✓[/green] [{event['idx']}/{event['total']}] "
+                        f"[bold]{event['task_id']}[/bold] ({event['mode']}) · {src_lbl} · {score_lbl}{trunc_lbl}"
+                    )
+                elif stage == "pairing_start":
+                    progress.console.print(
+                        f"[dim]Step 2/3:[/dim] Pairing counterfactual tasks & classifying errors ({event['total_results']} result(s))..."
+                    )
+                elif stage == "writing_output":
+                    progress.console.print(
+                        f"[dim]Step 3/3:[/dim] Writing {event['total_written']} result(s) to [bold]{event['output_jsonl']}[/bold]..."
+                    )
 
-        def _on_progress(event: dict[str, Any]) -> None:
-            nonlocal prog_task
-            stage = event.get("stage")
-            if stage == "plan_ready":
-                total = int(event["total_planned"])
-                mm = int(event["multimodal"])
-                to = int(event["text_only"])
-                cached_n = int(event["cached"])
-                uncached_n = int(event["uncached"])
-                models_lbl = ", ".join(event.get("models", []))
-                blind_lbl = "enabled" if include_blind else "disabled"
-                retry_lbl = "on (max 4)" if resolved_retry else "off (skip on error)"
-                progress.console.print(
-                    f"[bold cyan]Starting ValveCheck evaluation[/bold cyan] "
-                    f"[dim]|[/dim] total tasks: [bold]{total}[/bold] "
-                    f"([cyan]{mm} multimodal[/cyan], [magenta]{to} text_only[/magenta]) "
-                    f"[dim]|[/dim] cached: [bold]{cached_n}[/bold], uncached: [bold]{uncached_n}[/bold]\n"
-                    f"  [dim]models:[/dim] [bold]{models_lbl}[/bold] "
-                    f"[dim]| rpm:[/dim] [bold]{resolved_rpm}[/bold] "
-                    f"[dim]| blind baseline:[/dim] [bold]{blind_lbl}[/bold] "
-                    f"[dim]| retry:[/dim] [bold]{retry_lbl}[/bold]"
-                )
-                prog_task = progress.add_task("Evaluating...", total=max(total, 1))
-            elif stage == "item_start" and prog_task is not None:
-                progress.update(
-                    prog_task,
-                    description=f"[{event['idx']}/{event['total']}] {event['model_id']} ({event['mode']}) · {event['task_id']}",
-                )
-            elif stage == "item_retry":
-                progress.console.print(
-                    f"  [yellow]↻[/yellow] [{event['idx']}/{event['total']}] "
-                    f"Retry {event['attempt']}/{event['max_retries']} in {event['delay']:.0f}s "
-                    f"for [bold]{event['task_id']}[/bold] ({event['mode']}) — [yellow]{event['error']}[/yellow]"
-                )
-            elif stage == "item_skipped":
-                if prog_task is not None:
-                    progress.advance(prog_task, 1)
-                progress.console.print(
-                    f"  [red]✗[/red] [{event['idx']}/{event['total']}] "
-                    f"Skipped [bold]{event['task_id']}[/bold] ({event['model_id']} · {event['mode']}) "
-                    f"— [red]{event['error']}[/red]"
-                )
-            elif stage == "item_done":
-                if prog_task is not None:
-                    progress.advance(prog_task, 1)
-                src_lbl = (
-                    "[dim]CACHED[/dim]"
-                    if event["source"] == "cached"
-                    else f"[cyan]LIVE ({event['latency_ms']}ms)[/cyan]"
-                )
-                score_lbl = f"score={event['primary_score']:.2f}" if event["parse_success"] else "[red]JSON_ERR[/red]"
-                progress.console.print(
-                    f"  [green]✓[/green] [{event['idx']}/{event['total']}] "
-                    f"[bold]{event['task_id']}[/bold] ({event['mode']}) · {src_lbl} · {score_lbl}"
-                )
-            elif stage == "pairing_start":
-                progress.console.print(
-                    f"[dim]Step 2/3:[/dim] Pairing counterfactual tasks & classifying errors ({event['total_results']} result(s))..."
-                )
-            elif stage == "writing_output":
-                progress.console.print(
-                    f"[dim]Step 3/3:[/dim] Writing {event['total_written']} result(s) to [bold]{event['output_jsonl']}[/bold]..."
-                )
+            results = runner.run(
+                manifest_path=mp,
+                output_jsonl=output_jsonl,
+                models=models,
+                include_blind_baseline=include_blind,
+                max_calls=remaining_calls,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                retry=resolved_retry,
+                progress_callback=_on_progress,
+            )
 
-        results = runner.run(
-            manifest_path=manifest_paths,
-            output_jsonl=output_jsonl,
-            models=models,
-            include_blind_baseline=include_blind,
-            dry_run=resolved_dry_run,
-            max_calls=resolved_max_calls,
-            temperature=temperature,
-            max_output_tokens=max_output_tokens,
-            retry=resolved_retry,
-            progress_callback=_on_progress,
-        )
-
-    if resolved_dry_run:
-        summary = getattr(runner, "last_dry_run_summary", {})
+        dt = time.perf_counter() - t0
+        run_summary = getattr(runner, "last_run_summary", {})
+        skipped = run_summary.get("skipped", 0)
+        planned = run_summary.get("total_planned", len(results))
+        if remaining_calls is not None:
+            remaining_calls = max(0, remaining_calls - int(run_summary.get("live_calls", 0)))
         console.print(
-            f"[cyan]Dry run[/cyan]: planned={summary.get('total_planned', 0)} "
-            f"(multimodal={summary.get('multimodal', 0)}, text_only={summary.get('text_only', 0)}) "
-            f"cached={summary.get('cached', 0)} uncached_api_calls={summary.get('uncached_api_calls', 0)}"
+            f"[bold green]Evaluation complete:[/bold green] {len(results)}/{planned} completed, "
+            f"{skipped} skipped in {dt:.1f}s -> [bold]{output_jsonl}[/bold]"
         )
-        return
 
-    dt = time.perf_counter() - t0
-    run_summary = getattr(runner, "last_run_summary", {})
-    skipped = run_summary.get("skipped", 0)
-    planned = run_summary.get("total_planned", len(results))
-    console.print(
-        f"[bold green]Evaluation complete:[/bold green] {len(results)}/{planned} completed, "
-        f"{skipped} skipped in {dt:.1f}s -> [bold]{output_jsonl}[/bold]"
-    )
-
-
-@app.command()
-def report(
-    config: Path = typer.Option(
-        DEFAULT_CONFIG_PATH, "--config", help="Path to YAML benchmark config"
-    ),
-    results: Optional[Path] = typer.Option(
-        None, "--results", help="Path to eval_results.jsonl (defaults to config report.results)"
-    ),
-    output_dir: Optional[Path] = typer.Option(
-        None,
-        "--output-dir",
-        help="Output directory for report markdown and charts (defaults to config report.output_dir)",
-    ),
-    dataset: Optional[Path] = typer.Option(
-        None,
-        "--dataset",
-        help="Optional dataset manifest.json for extra metadata (defaults to config report.dataset)",
-    ),
-) -> None:
-    """Build diagnostic_report.md, failure_gallery.md, and charts from eval_results.jsonl."""
-    cfg = _load_cfg_or_error(config)
-    resolved_results = (
-        results if results is not None else Path(_cfg_require(cfg, "report", "results"))
-    )
-    resolved_out_dir = (
-        output_dir if output_dir is not None else Path(_cfg_require(cfg, "report", "output_dir"))
-    )
-    cfg_dataset = _cfg_optional(cfg, "report", "dataset")
-    dataset_raw = dataset if dataset is not None else (Path(cfg_dataset) if cfg_dataset else None)
-
-    gen = ReportGenerator()
-    resolved_ds = _resolve_manifest_path(dataset_raw) if dataset_raw is not None else None
-    manifest_arg = resolved_ds if (resolved_ds is not None and resolved_ds.exists()) else None
-    report_path, gallery_path = gen.generate(
-        results_jsonl=resolved_results,
-        output_dir=resolved_out_dir,
-        manifest_path=manifest_arg,
-    )
-    console.print(f"[green]Generated report[/green]: {report_path} and {gallery_path}")
+        report_path, gallery_path = report_gen.generate(
+            results_jsonl=output_jsonl,
+            output_dir=run_results_dir,
+            manifest_path=mp,
+        )
+        task_gallery_path = getattr(report_gen, "last_task_gallery_path", run_results_dir / "task_gallery.md")
+        console.print(
+            f"[green]Generated report[/green]: {report_path}, {gallery_path}, and {task_gallery_path}"
+        )
 
 
 @app.command("run-all")
 def run_all(
     config: Path = typer.Option(
-        Path("configs/smoke_test.yaml"), "--config", help="Path to YAML benchmark config"
+        DEFAULT_CONFIG_PATH, "--config", help="Path to YAML benchmark config"
     ),
     seed: Optional[int] = typer.Option(None, "--seed", help="Integer seed (defaults to config seed)"),
-    dry_run: Optional[bool] = typer.Option(
-        None, "--dry-run", help="Plan evaluation without making API calls (skips report)"
+    tier: Optional[list[str]] = typer.Option(
+        None, "--tier", help="Difficulty tier: easy, medium, hard, or all (if repeated, only the last is used)"
     ),
     max_calls: Optional[int] = typer.Option(
         None, "--max-calls", help="Maximum number of uncached API calls (defaults to config evaluation.max_calls)"
@@ -704,22 +600,21 @@ def run_all(
         help="Retry failed requests up to 4 times ('true' or 'false'; defaults to config evaluation.retry)",
     ),
 ) -> None:
-    """Run end-to-end pipeline: generate -> validate -> export-spotcheck -> evaluate -> report."""
+    """Run end-to-end pipeline: generate -> validate -> evaluate (with reports)."""
     cfg = _load_cfg_or_error(config)
     ds_dir = Path(_cfg_require(cfg, "dataset", "output"))
-    val_dir = Path(_cfg_require(cfg, "export_spotcheck", "output_dir"))
-    eval_jsonl = Path(_cfg_require(cfg, "evaluation", "output"))
-    report_dir = Path(_cfg_require(cfg, "report", "output_dir"))
+    results_dir = Path(_cfg_require(cfg, "evaluation", "results_dir"))
 
     resolved_seed = seed if seed is not None else int(_cfg_require(cfg, "seed"))
-    cfg_tiers = [str(t).strip().lower() for t in _cfg_require(cfg, "dataset", "tiers")]
+    try:
+        if tier is not None:
+            tier_label, cfg_tiers = resolve_tiers(tier[-1])
+        else:
+            tier_label, cfg_tiers = resolve_tiers(_cfg_require(cfg, "dataset", "tier"))
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--tier") from exc
     task_types = _cfg_require(cfg, "dataset", "task_types")
     edit_types = _cfg_require(cfg, "dataset", "edit_types")
-    long_side_px = int(_cfg_require(cfg, "renderer", "long_side_px"))
-    spotcheck_count = int(_cfg_require(cfg, "export_spotcheck", "count"))
-    resolved_dry_run = (
-        dry_run if dry_run is not None else bool(_cfg_require(cfg, "evaluation", "dry_run"))
-    )
 
     generate_dataset(
         tiers=cfg_tiers,
@@ -730,28 +625,17 @@ def run_all(
         task_types=task_types,
         edit_types=edit_types,
         allow_overwrite=True,
-        long_side_px=long_side_px,
     )
-    manifest_path = seed_run_dir(ds_dir, resolved_seed) / "manifest.json"
+    manifest_path = dataset_run_dir(ds_dir, tier_label, resolved_seed) / "manifest.json"
     validate(config=config, dataset=manifest_path)
-    export_spotcheck(
-        config=config,
-        dataset=manifest_path,
-        count=spotcheck_count,
-        output_dir=val_dir,
-        seed=resolved_seed,
-    )
     evaluate(
         config=config,
         dataset=manifest_path,
-        output=eval_jsonl,
+        output=results_dir,
         rpm=None,
-        dry_run=resolved_dry_run,
         max_calls=max_calls,
         retry=retry,
     )
-    if not resolved_dry_run:
-        report(config=config, results=eval_jsonl, output_dir=report_dir, dataset=manifest_path)
 
 
 if __name__ == "__main__":

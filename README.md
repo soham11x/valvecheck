@@ -4,24 +4,24 @@ Deterministic synthetic P&ID visual reasoning benchmark and multi-VLM diagnostic
 
 > **Disclaimer:** ValveCheck generates a synthetic proxy for real P&IDs. Diagrams are structurally plausible reasoning benchmarks, not engineering-correct or HAZOP-valid designs.
 
-See [SPEC.md](SPEC.md) for the complete engineering specification, graph/manifest contracts, solver semantics, and evaluation methodology.
+See [AGENTS.md](AGENTS.md) for the complete technical reference covering architecture invariants, module boundaries, DEXPI 2.0.1 mapping, canonical v4 schemas, solver/grader semantics, and extension guidelines.
 
 ## Architecture Overview
 
 ValveCheck uses a **Graph-First, DEXPI-Backed Architecture**:
 
 ```text
-seed + config
+seed + YAML config (configs/default_benchmark.yaml)
   -> parameterized motif composition (generator/motifs.py, generator/compose.py)
-  -> DEXPI 2.0.1 EngineeringModel construction & validation (dexpi/semantic.py)
-  -> round-trip reload & graph projection (dexpi/semantic.py)
+  -> DEXPI 2.0.1 EngineeringModel construction, validation & reload projection (dexpi/semantic.py)
   -> constrained grid placement, A* orthogonal routing & geometry audit (renderer/layout.py)
   -> custom SVG assembly & visible-content DOM audit (renderer/render.py, renderer/symbols.py)
-  -> font-locked rasterization at 2700px native & 1500px reference (resvg-py)
-  -> atomic hash-verified bundle publication + deterministic task generation (generator/pipeline.py)
+  -> font-locked rasterization via resvg-py (configured renderer.long_side_px, default 1500 px)
+  -> atomic hash-verified bundle publication + counterfactual pairs + graph-derived tasks (generator/pipeline.py)
+  -> cached multi-VLM evaluation & diagnostic reporting (eval/, report/)
 ```
 
-Ground truth is derived strictly from the validated semantic graph via deterministic `networkx` algorithms (`solver/flow_engine.py`, `solver/fault_engine.py`, `solver/signal_engine.py`), never from OCR or image analysis.
+Ground truth is derived strictly from the validated semantic graph via deterministic `networkx` algorithms (`solver/flow_engine.py`, `solver/fault_engine.py`, `solver/signal_engine.py`)—never from OCR, image analysis, or LLM-as-a-judge.
 
 ## Quickstart
 
@@ -31,11 +31,13 @@ pip install -e .
 valvecheck --help
 ```
 
+Copy `.env.example` to `.env` and set API keys (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`) for any cloud models enabled in `configs/default_benchmark.yaml`.
+
 ### Generate a Dataset
 
 ```bash
-# Generate using the default benchmark config (easy, medium, hard)
-valvecheck generate --config configs/default_benchmark.yaml --seed 42
+# Generate using configs/default_benchmark.yaml (default: all tiers, seed 42)
+valvecheck generate
 
 # Generate a specific tier or multiple seeds
 valvecheck generate --tier medium --seed 42 43 44 --output outputs/dataset
@@ -45,10 +47,26 @@ valvecheck generate --tier all --seed 42 --output outputs/dataset
 ### Validate a Dataset
 
 ```bash
-valvecheck validate --dataset outputs/dataset/manifest.json
+valvecheck validate --dataset outputs/dataset
 ```
 
 `validate` verifies every bundle's SHA-256 artifact hashes, re-runs the full structural and geometry audit (`layout.audit`), and re-verifies visible SVG DOM agreement (`render.verify_svg_agreement`).
+
+### Evaluate VLMs & Generate Diagnostic Reports
+
+```bash
+# Evaluate enabled models in configs/default_benchmark.yaml and build reports/charts
+valvecheck evaluate --dataset outputs/dataset
+
+# Cap uncached API calls or adjust rate limiting
+valvecheck evaluate --dataset outputs/dataset --rpm 14 --max-calls 14 --retry false
+```
+
+### Run End-to-End Pipeline
+
+```bash
+valvecheck run-all --seed 42 --tier all
+```
 
 ### Run the Test Suite
 
@@ -62,9 +80,9 @@ Equipment count includes tanks, vessels, pumps, and heat exchangers (excluding v
 
 | Tier | Equipment Budget | Target Crossings | Implemented Families |
 | --- | --- | --- | --- |
-| `easy` | 5–7 | 0–1 | `series_bypass` |
+| `easy` | 5–7 | 0–1 | `series_bypass`, `series_relief_train`, `split_bypass_pump` |
 | `medium` | 8–11 | 2–4 | `parallel_branches`, `parallel_pumps_branches`, `multi_source_train` |
-| `hard` | 12–15 | 5–7 | `nested_branch`, `multi_source_nested` |
+| `hard` | 12–15 | 5–7 | `nested_branch`, `multi_source_nested`, `dual_stage_nested` |
 
 ## Visual Conventions
 
@@ -76,28 +94,38 @@ Every diagram includes a reserved, bordered, content-filtered **LEGEND** explain
 - **Non-connected crossings:** Shared hop-arc and underpass-gap primitive whose gap exceeds the arc and stroke footprint so unrelated strokes never touch. Signal crossings render a continuous blue hop arc flanked by dashed segments.
 - **Valve states:** Open manual/control/relief valves render hollow (white fill); closed valves render solid filled (`#172e38`). Check valves render explicit directional orientation (`E`, `W`, `N`, `S`).
 
-## Output Artifacts & Schemas
+## Output Artifacts
 
-Each accepted diagram publishes an atomic, hash-verified bundle under `outputs/dataset/diagrams/` with stem `pid_{tier}_{seed}_{family}`:
+### Dataset Bundles (`outputs/dataset/pid_<tier>_<seed>/`)
 
-- `*.svg` — Custom vector schematic with semantic `data-*` attributes and embedded TrueType font.
-- `*.png` — High-resolution native raster (`2700` px long side).
-- `*_1500.png` — Reference inspection raster (`1500` px long side).
-- `*.graph.json` (`schema_version: 4`) — Canonical directed topology, explicit valve nodes, typed ports, routed polylines, junctions, jumps, and measured visual metrics.
-- `*.dexpi.json` — Validated DEXPI 2.0.1 `EngineeringModel` semantic source (`pydexpi.validation.default_validator.validate` runs before serialization and after reload).
-- `*.manifest.json` (`schema_version: 4`) — Provenance, resolved configuration, motif interface bindings, requested vs. achieved knobs, retry history, audit statuses, font identity/hash, and artifact SHA-256 hashes.
+Each generation run writes a per-seed folder containing a dataset-level `manifest.json` (`schema_version: 4`), `base/` diagrams, and `edit/` counterfactual pairs (e.g., `VALVE_STATE_FLIP` with frozen layout geometry). Each diagram bundle contains:
 
-A dataset-level `outputs/dataset/manifest.json` indexes all diagram bundles and graph-derived tasks across the five reasoning types (`FLOW_REACHABILITY`, `ISOLATION_VALVE_ID`, `VALVE_FAULT_IMPACT`, `SIGNAL_VS_FLUID_DISCRIMINATION`, `DIRECTED_PATH_AUDIT`).
+- `<diagram_id>.png` — Font-locked raster PNG sized to `renderer.long_side_px` (default `1500` px).
+- `<diagram_id>.manifest.json` — Provenance, resolved configuration, motif interface bindings, requested vs. achieved knobs, retry history, audit statuses, font identity/hash, and artifact SHA-256 hashes.
+- `artifacts/<diagram_id>.svg` — Custom vector schematic with semantic `data-*` attributes and embedded TrueType font.
+- `artifacts/<diagram_id>.graph.json` (`schema_version: 4`) — Canonical directed topology, explicit valve nodes, typed ports, routed polylines, junctions, jumps, and measured visual metrics.
+- `artifacts/<diagram_id>.dexpi.json` — Validated DEXPI 2.0.1 `EngineeringModel` semantic source (`pydexpi.validation.default_validator.validate` runs before serialization and after reload).
+
+Dataset manifests index all diagram bundles and graph-derived tasks across the five reasoning types (`FLOW_REACHABILITY`, `ISOLATION_VALVE_ID`, `VALVE_FAULT_IMPACT`, `SIGNAL_VS_FLUID_DISCRIMINATION`, `DIRECTED_PATH_AUDIT`) plus counterfactual pairs.
+
+### Evaluation & Reports (`outputs/results/pid_<tier>_<seed>_results/`)
+
+- `eval_results.jsonl` — Graded predictions with deterministic 6-tier error classification.
+- `diagnostic_report.md`, `failure_gallery.md`, `task_gallery.md` — Leaderboard (accuracy, CFS, stubbornness, blind baseline, visual gain, JSON compliance), error breakdown, and per-task inspection galleries.
+- `charts/` — `fig1_accuracy_by_difficulty.png`, `fig2_counterfactual_sensitivity.png`, `fig3_accuracy_vs_crossings.png`, `fig4_multimodal_vs_blind.png`.
+- `outputs/database.sqlite` — Persistent SQLite response cache and timestamped request/reasoning audit log.
 
 ## Readability & Rendering Guarantees
 
-- **TrueType metric lock:** Tag, instrument, legend, note, and title cap-heights are measured directly from the TrueType font file (`>= 12 px` at `1500 px` reference scale, `>= 15 px` at native `2700 px`).
+- **TrueType metric lock:** Tag, instrument, legend, note, and title cap-heights are measured directly from the TrueType font file (`>= 12 px` at the configured render scale).
 - **Font-locked rasterization:** `resvg-py` renders with `skip_system_fonts=True` using the exact measured TrueType font embedded in the SVG.
-- **Clearance gates:** Stroke-aware parallel line separation (`>= 6 px` at `1500 px`), label clearance (`>= 4 px` at `1500 px`), unobstructed arrow placement, and strict outward port attachment corridors.
+- **Clearance gates:** Stroke-aware parallel line separation (`>= 6 px`), label clearance (`>= 4 px`), unobstructed arrow placement (`>= 4 px`), and strict outward port attachment corridors.
 
 ## Docker
 
 ```bash
 docker build -t valvecheck .
 docker run --rm valvecheck --help
+# Or via Docker Compose (mounts ./outputs and ./configs, loads .env)
+docker compose run --rm valvecheck --help
 ```

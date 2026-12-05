@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,7 @@ class ReportGenerator:
         self,
         results_jsonl: Path,
         output_dir: Path,
-        manifest_path: Path | None = None,
+        manifest_path: Path | Sequence[Path] | None = None,
     ) -> tuple[Path, Path]:
         results_jsonl = Path(results_jsonl)
         output_dir = Path(output_dir)
@@ -49,17 +50,26 @@ class ReportGenerator:
                     results.append(EvalResult.model_validate_json(line))
 
         tasks_by_id: dict[str, TaskRecord] = {}
-        if manifest_path is not None and Path(manifest_path).exists():
+        manifest_paths = (
+            []
+            if manifest_path is None
+            else ([Path(manifest_path)] if isinstance(manifest_path, (str, Path)) else [Path(p) for p in manifest_path])
+        )
+        for mp in manifest_paths:
+            if not mp.exists():
+                continue
             ds = DatasetManifest.model_validate(
-                json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+                json.loads(mp.read_text(encoding="utf-8"))
             )
-            tasks_by_id = {t.task_id: t for t in ds.tasks}
+            for t in ds.tasks:
+                tasks_by_id[t.task_id] = t
 
         summary = self.aggregator.summarize(results, manifest_path=manifest_path)
         chart_paths = self.charts.render_all(summary, output_dir / "charts")
 
         report_path = output_dir / "diagnostic_report.md"
         gallery_path = output_dir / "failure_gallery.md"
+        task_gallery_path = output_dir / "task_gallery.md"
 
         report_path.write_text(
             self._build_report_md(summary, chart_paths), encoding="utf-8"
@@ -67,6 +77,10 @@ class ReportGenerator:
         gallery_path.write_text(
             self._build_failure_gallery_md(results, tasks_by_id), encoding="utf-8"
         )
+        task_gallery_path.write_text(
+            self._build_task_gallery_md(results, tasks_by_id), encoding="utf-8"
+        )
+        self.last_task_gallery_path = task_gallery_path
         return report_path, gallery_path
 
     def _build_report_md(
@@ -239,6 +253,59 @@ class ReportGenerator:
             if f.pair_id is not None:
                 other_role = PairRole.EDIT if f.pair_role == PairRole.BASE else PairRole.BASE
                 other = by_pair.get((f.model_id, f.pair_id, other_role))
+                if other is not None:
+                    lines.append(
+                        f"- **Counterpart ({other_role.value}):** `{other.task_id}` -> predicted `{json.dumps(other.parsed_json)}`"
+                    )
+            lines.append("")
+
+        return "\n".join(lines) + "\n"
+
+    def _build_task_gallery_md(
+        self, results: list[EvalResult], tasks_by_id: dict[str, TaskRecord]
+    ) -> str:
+        lines: list[str] = [
+            "# ValveCheck Task Gallery",
+            "",
+        ]
+        mm_results = [r for r in results if r.prompt_mode == "multimodal"]
+        if not mm_results:
+            lines.append("_No multimodal tasks recorded._")
+            return "\n".join(lines) + "\n"
+
+        by_pair: dict[tuple[str, str, PairRole], EvalResult] = {}
+        blind_by_key: dict[tuple[str, str], EvalResult] = {}
+        for r in results:
+            if r.prompt_mode == "multimodal" and r.pair_id is not None:
+                by_pair[(r.model_id, r.pair_id, r.pair_role)] = r
+            elif r.prompt_mode == "text_only":
+                blind_by_key[(r.model_id, r.task_id)] = r
+
+        for idx, r in enumerate(mm_results, start=1):
+            task = tasks_by_id.get(r.task_id)
+            status = "PASS" if r.primary_score >= 1.0 else (
+                r.error_category.value if r.error_category is not None else "FAIL"
+            )
+            elapsed_s = r.latency_ms / 1000.0
+            lines.append(f"## Task {idx}: `{r.task_id}` (`{status}`)")
+            lines.append(
+                f"- **Model:** `{r.model_id}` | **Tier:** `{r.difficulty_tier.value}` | "
+                f"**Task:** `{r.task_type.value}` | **Score:** `{r.primary_score:.2f}` | "
+                f"**Time Elapsed:** `{elapsed_s:.2f}s`"
+            )
+            if task is not None:
+                lines.append(f"- **Question:** {task.question}")
+                lines.append(f"- **Ground Truth:** `{json.dumps(task.ground_truth)}`")
+                lines.append(f"- **Image:** `{task.image_path}`")
+            lines.append(f"- **Predicted JSON:** `{json.dumps(r.parsed_json)}` (raw: `{r.raw_response[:160]}`)")
+            blind = blind_by_key.get((r.model_id, r.task_id))
+            if blind is not None:
+                lines.append(
+                    f"- **Blind Baseline (`text_only`):** `{json.dumps(blind.parsed_json)}` (score: `{blind.primary_score:.2f}`)"
+                )
+            if r.pair_id is not None:
+                other_role = PairRole.EDIT if r.pair_role == PairRole.BASE else PairRole.BASE
+                other = by_pair.get((r.model_id, r.pair_id, other_role))
                 if other is not None:
                     lines.append(
                         f"- **Counterpart ({other_role.value}):** `{other.task_id}` -> predicted `{json.dumps(other.parsed_json)}`"

@@ -226,6 +226,8 @@ class EvalResult(BaseModel):
     latency_ms: int
     input_tokens: int | None = None
     output_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    finish_reason: str | None = None
     timestamp_utc: datetime
 
 

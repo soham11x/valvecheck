@@ -19,13 +19,40 @@ from valvecheck.schemas import (
     TaskType,
 )
 
-DEFAULT_DIAGRAMS_DIR = Path("outputs/dataset")
+DEFAULT_DIAGRAMS_DIR = Path("outputs/diagrams")
 BUNDLE_ARTIFACTS_SUBDIR = "artifacts"
+VALID_SINGLE_TIERS = ("easy", "medium", "hard")
 
 
-def seed_run_dir(output_dir: Path, seed: int) -> Path:
-    """Return the per-seed output folder directly under <output_dir>/diagram_<seed>."""
-    return Path(output_dir) / f"diagram_{seed}"
+def resolve_tiers(tiers: list[str] | str) -> tuple[str, list[str]]:
+    """Resolve tier spec to (folder_tier_label, list_of_tiers).
+
+    Only 'all' (or an explicit list of all three tiers) generates all three tiers.
+    If multiple partial tiers are passed (e.g. ['easy', 'medium']), only the last one is selected.
+    """
+    if isinstance(tiers, str):
+        norm = tiers.strip().lower()
+        if norm == "all":
+            return "all", list(VALID_SINGLE_TIERS)
+        if norm in VALID_SINGLE_TIERS:
+            return norm, [norm]
+        raise ValueError(f"Invalid tier '{tiers}'. Allowed values: easy, medium, hard, or all.")
+
+    items = [str(t).strip().lower() for t in tiers if str(t).strip()]
+    if not items:
+        raise ValueError("At least one tier must be provided (easy, medium, hard, or all).")
+    for item in items:
+        if item != "all" and item not in VALID_SINGLE_TIERS:
+            raise ValueError(f"Invalid tier '{item}'. Allowed values: easy, medium, hard, or all.")
+    last = items[-1]
+    if last == "all" or set(items) == set(VALID_SINGLE_TIERS):
+        return "all", list(VALID_SINGLE_TIERS)
+    return last, [last]
+
+
+def dataset_run_dir(output_dir: Path, tier_label: str, seed: int) -> Path:
+    """Return the per-run dataset folder <output_dir>/pid_<tier>_<seed>."""
+    return Path(output_dir) / f"pid_{tier_label.lower()}_{seed}"
 
 
 def bundle_paths(diagrams_dir: Path, diagram_id: str) -> dict[str, Path]:
@@ -37,6 +64,21 @@ def bundle_paths(diagrams_dir: Path, diagram_id: str) -> dict[str, Path]:
         "artifacts_dir": artifacts_dir,
         "manifest_path": bundle_dir / f"{diagram_id}.manifest.json",
         "png_path": bundle_dir / f"{diagram_id}.png",
+        "svg_path": artifacts_dir / f"{diagram_id}.svg",
+        "graph_path": artifacts_dir / f"{diagram_id}.graph.json",
+        "dexpi_path": artifacts_dir / f"{diagram_id}.dexpi.json",
+    }
+
+
+def role_bundle_paths(role_dir: Path, diagram_id: str) -> dict[str, Path]:
+    """Return canonical paths for a diagram stored directly inside a base/ or edit/ role folder."""
+    role_dir = Path(role_dir)
+    artifacts_dir = role_dir / BUNDLE_ARTIFACTS_SUBDIR
+    return {
+        "bundle_dir": role_dir,
+        "artifacts_dir": artifacts_dir,
+        "manifest_path": role_dir / f"{diagram_id}.manifest.json",
+        "png_path": role_dir / f"{diagram_id}.png",
         "svg_path": artifacts_dir / f"{diagram_id}.svg",
         "graph_path": artifacts_dir / f"{diagram_id}.graph.json",
         "dexpi_path": artifacts_dir / f"{diagram_id}.dexpi.json",
@@ -70,6 +112,7 @@ def generate_one(
     family: str | None = None,
     allow_overwrite: bool = True,
     long_side_px: int | None = None,
+    bundle_dir_override: Path | None = None,
 ) -> dict[str, Any]:
     """Generate, validate, route, audit, and publish one diagram with bounded deterministic retries."""
     from valvecheck.dexpi.semantic import (
@@ -149,6 +192,7 @@ def generate_one(
                     requested_family=family,
                     allow_overwrite=allow_overwrite,
                     long_side_px=long_side_px,
+                    bundle_dir_override=bundle_dir_override,
                 )
             except LayoutValidationError as exc:
                 retry_history.append(
@@ -210,11 +254,14 @@ def generate_dataset(
     from valvecheck.generator.mutator import CounterfactualMutator
     from valvecheck.renderer.render import GENERATOR_VERSION, dump, publish
 
-    tier_list = [tiers] if isinstance(tiers, str) else list(tiers)
+    tier_label, tier_list = resolve_tiers(tiers)
     validate_cli_family(tier_list, family)
     output_dir = Path(output_dir)
-    diagrams_dir = seed_run_dir(output_dir, seed)
-    diagrams_dir.mkdir(parents=True, exist_ok=True)
+    diagrams_dir = dataset_run_dir(output_dir, tier_label, seed)
+    base_dir = diagrams_dir / "base"
+    edit_dir = diagrams_dir / "edit"
+    base_dir.mkdir(parents=True, exist_ok=True)
+    edit_dir.mkdir(parents=True, exist_ok=True)
 
     resolved_task_types = [
         TaskType(tt) if isinstance(tt, str) else tt
@@ -242,10 +289,11 @@ def generate_dataset(
             manifest = generate_one(
                 tier=tier_norm,
                 seed=diagram_seed,
-                out_dir=diagrams_dir,
+                out_dir=base_dir,
                 family=family,
                 allow_overwrite=allow_overwrite,
                 long_side_px=long_side_px,
+                bundle_dir_override=base_dir,
             )
             if progress_callback is not None:
                 knobs = manifest.get("achieved_knobs", {})
@@ -260,7 +308,7 @@ def generate_dataset(
                     }
                 )
             stem = manifest["diagram_id"]
-            bp = bundle_paths(diagrams_dir, stem)
+            bp = role_bundle_paths(base_dir, stem)
             manifest_path = bp["manifest_path"]
             graph_path = bp["graph_path"]
             dexpi_path = bp["dexpi_path"]
@@ -334,7 +382,7 @@ def generate_dataset(
                     manifest["motifs_used"],
                     tier_norm,
                     diagram_seed,
-                    diagrams_dir,
+                    edit_dir,
                     edit_snapshot,
                     manifest["audits"]["pydexpi_validation"],
                     [],
@@ -344,9 +392,10 @@ def generate_dataset(
                     diagram_id_override=edit_stem,
                     counterfactual_meta=cf_meta,
                     long_side_px=long_side_px,
+                    bundle_dir_override=edit_dir,
                 )
 
-                edit_bp = bundle_paths(diagrams_dir, edit_stem)
+                edit_bp = role_bundle_paths(edit_dir, edit_stem)
                 edit_manifest_path = edit_bp["manifest_path"]
                 edit_graph_path = edit_bp["graph_path"]
                 edit_dexpi_path = edit_bp["dexpi_path"]

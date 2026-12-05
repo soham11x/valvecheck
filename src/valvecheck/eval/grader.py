@@ -31,6 +31,25 @@ def _normalize_tag_set(tags: list[str]) -> set[str]:
     return {t.strip().upper() for t in tags if isinstance(t, str) and t.strip()}
 
 
+def _coerce_bool(val: Any) -> tuple[bool | None, bool]:
+    """Convert native booleans and common string/numeric boolean representations to bool."""
+    if isinstance(val, bool):
+        return val, True
+    if isinstance(val, str):
+        norm = val.strip().lower()
+        if norm in ("true", "yes", "1"):
+            return True, True
+        if norm in ("false", "no", "0"):
+            return False, True
+        return None, False
+    if isinstance(val, (int, float)):
+        if val == 1:
+            return True, True
+        if val == 0:
+            return False, True
+    return None, False
+
+
 def _strip_markdown_fences(raw: str) -> str:
     text = raw.strip()
     fence_match = re.match(r"^```(?:json)?\s*\n?(.*?)\n?```$", text, flags=re.DOTALL | re.IGNORECASE)
@@ -55,6 +74,27 @@ class DeterministicGrader:
                 return parsed, True
         return None, False
 
+    def normalize_prediction(
+        self, task: TaskRecord, parsed_json: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        """Return a copy of parsed_json with expected field types coerced (e.g. 'false' -> False)."""
+        if parsed_json is None or not isinstance(parsed_json, dict):
+            return parsed_json
+
+        normalized = dict(parsed_json)
+        if task.task_type in _BOOL_KEY_BY_TASK:
+            key = _BOOL_KEY_BY_TASK[task.task_type]
+            if key in normalized:
+                coerced, ok = _coerce_bool(normalized[key])
+                if ok and coerced is not None:
+                    normalized[key] = coerced
+        elif task.task_type in _SET_KEY_BY_TASK:
+            key = _SET_KEY_BY_TASK[task.task_type]
+            val = normalized.get(key)
+            if isinstance(val, list) and all(isinstance(x, (str, int, float)) and not isinstance(x, bool) for x in val):
+                normalized[key] = [str(x) for x in val]
+        return normalized
+
     def has_valid_schema(
         self, task: TaskRecord, parsed_json: dict[str, Any] | None
     ) -> bool:
@@ -63,32 +103,38 @@ class DeterministicGrader:
 
         if task.task_type in _BOOL_KEY_BY_TASK:
             key = _BOOL_KEY_BY_TASK[task.task_type]
-            return key in parsed_json and isinstance(parsed_json[key], bool)
+            if key not in parsed_json:
+                return False
+            _, ok = _coerce_bool(parsed_json[key])
+            return ok
 
         if task.task_type in _SET_KEY_BY_TASK:
             key = _SET_KEY_BY_TASK[task.task_type]
             val = parsed_json.get(key)
-            return isinstance(val, list) and all(isinstance(x, str) for x in val)
+            return isinstance(val, list) and all(
+                isinstance(x, (str, int, float)) and not isinstance(x, bool) for x in val
+            )
 
         return False
 
     def score_prediction(
         self, task: TaskRecord, parsed_json: dict[str, Any] | None
     ) -> tuple[float, float | None]:
+        normalized = self.normalize_prediction(task, parsed_json)
         if task.task_type in _BOOL_KEY_BY_TASK:
             key = _BOOL_KEY_BY_TASK[task.task_type]
-            if not self.has_valid_schema(task, parsed_json):
+            if not self.has_valid_schema(task, normalized):
                 return 0.0, None
-            assert parsed_json is not None
-            match = parsed_json[key] == bool(task.ground_truth[key])
+            assert normalized is not None
+            match = bool(normalized[key]) == bool(task.ground_truth[key])
             return (1.0 if match else 0.0), None
 
         if task.task_type in _SET_KEY_BY_TASK:
             key = _SET_KEY_BY_TASK[task.task_type]
-            if not self.has_valid_schema(task, parsed_json):
+            if not self.has_valid_schema(task, normalized):
                 return 0.0, 0.0
-            assert parsed_json is not None
-            pred_set = _normalize_tag_set(parsed_json[key])
+            assert normalized is not None
+            pred_set = _normalize_tag_set(normalized[key])
             truth_set = _normalize_tag_set(task.ground_truth[key])
             exact = 1.0 if pred_set == truth_set else 0.0
 
@@ -121,7 +167,9 @@ class DeterministicGrader:
 
         # 2 & 3. Counterfactual blindness (identical prediction on both base and edit)
         if task.pair_id is not None and paired_result is not None:
-            if paired_result.parse_success and result.parsed_json == paired_result.parsed_json:
+            norm_self = self.normalize_prediction(task, result.parsed_json)
+            norm_pair = self.normalize_prediction(task, paired_result.parsed_json)
+            if paired_result.parse_success and norm_self == norm_pair:
                 if task.edit_type == EditType.VALVE_STATE_FLIP:
                     return ErrorCategory.VISUAL_BLINDNESS_VALVE
                 if task.edit_type == EditType.CROSSING_TYPE_SWAP:
