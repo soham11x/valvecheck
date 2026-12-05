@@ -11,12 +11,12 @@ See [AGENTS.md](AGENTS.md) for the complete technical reference covering archite
 ValveCheck uses a **Graph-First, DEXPI-Backed Architecture**:
 
 ```text
-seed + YAML config (configs/default_benchmark.yaml)
+seed + YAML config (configs/default_config.yaml)
   -> parameterized motif composition (generator/motifs.py, generator/compose.py)
   -> DEXPI 2.0.1 EngineeringModel construction, validation & reload projection (dexpi/semantic.py)
   -> constrained grid placement, A* orthogonal routing & geometry audit (renderer/layout.py)
   -> custom SVG assembly & visible-content DOM audit (renderer/render.py, renderer/symbols.py)
-  -> font-locked rasterization via resvg-py (configured renderer.long_side_px, default 1500 px)
+  -> font-locked rasterization via resvg-py (1500 px long side)
   -> atomic hash-verified bundle publication + counterfactual pairs + graph-derived tasks (generator/pipeline.py)
   -> cached multi-VLM evaluation & diagnostic reporting (eval/, report/)
 ```
@@ -31,23 +31,23 @@ pip install -e .
 valvecheck --help
 ```
 
-Copy `.env.example` to `.env` and set API keys (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`) for any cloud models enabled in `configs/default_benchmark.yaml`.
+Copy `.env.example` to `.env` and set API keys (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`) for any cloud models enabled in `configs/default_config.yaml`.
 
 ### Generate a Dataset
 
 ```bash
-# Generate using configs/default_benchmark.yaml (default: all tiers, seed 42)
+# Generate using configs/default_config.yaml (default: all tiers, seed 42)
 valvecheck generate
 
 # Generate a specific tier or multiple seeds
-valvecheck generate --tier medium --seed 42 43 44 --output outputs/dataset
-valvecheck generate --tier all --seed 42 --output outputs/dataset
+valvecheck generate --tier medium --seed 42 43 44 --output outputs/diagrams
+valvecheck generate --tier all --seed 42 --output outputs/diagrams
 ```
 
 ### Validate a Dataset
 
 ```bash
-valvecheck validate --dataset outputs/dataset
+valvecheck validate --dataset outputs/diagrams
 ```
 
 `validate` verifies every bundle's SHA-256 artifact hashes, re-runs the full structural and geometry audit (`layout.audit`), and re-verifies visible SVG DOM agreement (`render.verify_svg_agreement`).
@@ -55,11 +55,11 @@ valvecheck validate --dataset outputs/dataset
 ### Evaluate VLMs & Generate Diagnostic Reports
 
 ```bash
-# Evaluate enabled models in configs/default_benchmark.yaml and build reports/charts
-valvecheck evaluate --dataset outputs/dataset
+# Evaluate enabled models in configs/default_config.yaml and build reports/charts
+valvecheck evaluate --dataset outputs/diagrams
 
 # Cap uncached API calls or adjust rate limiting
-valvecheck evaluate --dataset outputs/dataset --rpm 14 --max-calls 14 --retry false
+valvecheck evaluate --dataset outputs/diagrams --rpm 14 --max-calls 14 --retry false
 ```
 
 ### Run End-to-End Pipeline
@@ -96,11 +96,11 @@ Every diagram includes a reserved, bordered, content-filtered **LEGEND** explain
 
 ## Output Artifacts
 
-### Dataset Bundles (`outputs/dataset/pid_<tier>_<seed>/`)
+### Dataset Bundles (`outputs/diagrams/pid_<tier>_<seed>/`)
 
 Each generation run writes a per-seed folder containing a dataset-level `manifest.json` (`schema_version: 4`), `base/` diagrams, and `edit/` counterfactual pairs (e.g., `VALVE_STATE_FLIP` with frozen layout geometry). Each diagram bundle contains:
 
-- `<diagram_id>.png` — Font-locked raster PNG sized to `renderer.long_side_px` (default `1500` px).
+- `<diagram_id>.png` — Font-locked raster PNG sized to `RENDERER_LONG_SIDE_PX` (`1500` px).
 - `<diagram_id>.manifest.json` — Provenance, resolved configuration, motif interface bindings, requested vs. achieved knobs, retry history, audit statuses, font identity/hash, and artifact SHA-256 hashes.
 - `artifacts/<diagram_id>.svg` — Custom vector schematic with semantic `data-*` attributes and embedded TrueType font.
 - `artifacts/<diagram_id>.graph.json` (`schema_version: 4`) — Canonical directed topology, explicit valve nodes, typed ports, routed polylines, junctions, jumps, and measured visual metrics.

@@ -6,7 +6,7 @@ from typing import Any
 
 import yaml
 
-DEFAULT_CONFIG_PATH = Path("configs/default_benchmark.yaml")
+DEFAULT_CONFIG_PATH = Path("configs/default_config.yaml")
 
 
 class ConfigError(ValueError):

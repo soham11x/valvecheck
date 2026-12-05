@@ -15,7 +15,7 @@ Agents modifying this repository **must preserve** these invariants:
 3. **Strict Geometry & Visible-SVG Audits:** No diagram is published unless it passes both `renderer/layout.py:audit()` (clearances, crossings, arrows, labels, TrueType cap-heights) and `renderer/render.py:verify_svg_agreement()` (exact DOM geometry, fills, dasharrays, transforms, tags, dots, hops).
 4. **Font-Locked Rasterization:** `resvg-py` renders with `skip_system_fonts=True` using the exact TrueType font measured by Pillow (`resolve_font()`) and base64-embedded in the SVG `<defs>`.
 5. **Atomic Hash-Verified Publication:** `renderer/render.py:publish()` stages all bundle files in a temporary directory, verifies SHA-256 hashes, and atomically moves them into place.
-6. **Strict YAML Configuration:** `config.py` has no hidden CLI fallback defaults for missing config keys. Required settings must exist in the YAML config (default: `configs/default_benchmark.yaml`) or be overridden via CLI options.
+6. **Strict YAML Configuration:** `config.py` has no hidden CLI fallback defaults for missing config keys. Required settings must exist in the YAML config (default: `configs/default_config.yaml`) or be overridden via CLI options.
 7. **Deterministic Reproducibility:** All composition, tag allocation, layout retries, task building, and counterfactual mutations are deterministically seeded (`{seed}/{tier}/composition`, `{seed}/{tier}/tags`).
 
 ---
@@ -25,12 +25,10 @@ Agents modifying this repository **must preserve** these invariants:
 ```text
 valvecheck/
 ├── configs/
-│   └── default_benchmark.yaml      # Strict YAML config for generate, validate, evaluate, run-all
-├── docs/
-│   └── technical_writeup.md        # Technical writeup scaffold
+│   └── default_config.yaml      # Strict YAML config for generate, validate, evaluate, run-all
 ├── outputs/                        # Runtime outputs (gitignored except .gitkeep)
 │   ├── database.sqlite             # SQLite response cache + timestamped request/thinking audit logs
-│   ├── dataset/                    # Per-run datasets: pid_<tier>_<seed>/
+│   ├── diagrams/                   # Per-run datasets: pid_<tier>_<seed>/
 │   └── results/                    # Per-run eval outputs: pid_<tier>_<seed>_results/
 ├── src/valvecheck/
 │   ├── __init__.py
@@ -133,7 +131,7 @@ seed + YAML config
 - **Legend:** Content-filtered `<g id="legend" data-role="legend-only">` placed in a reserved bottom band (`legend_y`) sized dynamically from actual TrueType font metrics.
 
 ### Geometry Audit Thresholds (`renderer/layout.py`)
-All pixel thresholds are evaluated at the configured `renderer.long_side_px` (default `1500` px):
+All pixel thresholds are evaluated at `RENDERER_LONG_SIDE_PX = 1500` px (`renderer/symbols.py`, `RENDERER_BACKEND = "resvg-py"`):
 - `MIN_TEXT_PX = 12.0` (cap-height of tags, instruments, legend, note, and title measured directly from the resolved TrueType font: `arial.ttf` or `DejaVuSans.ttf`).
 - `MIN_STROKE_SEP_PX = 6.0` (stroke-aware clearance between parallel segments).
 - `MIN_LABEL_CLEAR_PX = 4.0` (clearance from every label to symbols, junction dots, edges, hops, arrows, and other labels).
@@ -177,12 +175,12 @@ Parses the final SVG XML and rejects:
 
 ## 7. Artifact & Directory Layout
 
-### Dataset Directory (`outputs/dataset/pid_<tier>_<seed>/`)
+### Dataset Directory (`outputs/diagrams/pid_<tier>_<seed>/`)
 ```text
-outputs/dataset/pid_<tier>_<seed>/
+outputs/diagrams/pid_<tier>_<seed>/
 ├── manifest.json                                   # DatasetManifest (schema_version=4, version="4.0.0")
 ├── base/
-│   ├── pid_<tier>_<seed>.png                       # Rasterized PNG (long side = renderer.long_side_px)
+│   ├── pid_<tier>_<seed>.png                       # Rasterized PNG (long side = RENDERER_LONG_SIDE_PX)
 │   ├── pid_<tier>_<seed>.manifest.json             # Per-diagram manifest with SHA-256 artifact hashes
 │   └── artifacts/
 │       ├── pid_<tier>_<seed>.svg                   # Custom SVG with embedded TTF and data-* attributes
@@ -238,7 +236,7 @@ Located at `<output_dir>/database.sqlite` (default `outputs/database.sqlite`):
 
 ## 9. CLI & Configuration Reference
 
-Entry point: `valvecheck` (`src/valvecheck/cli.py`). Default config: `configs/default_benchmark.yaml`.
+Entry point: `valvecheck` (`src/valvecheck/cli.py`). Default config: `configs/default_config.yaml`.
 
 | Command | Key Options | Behavior |
 | --- | --- | --- |
@@ -247,12 +245,12 @@ Entry point: `valvecheck` (`src/valvecheck/cli.py`). Default config: `configs/de
 | `valvecheck evaluate` | `--config`, `--dataset`, `--output`, `--rpm`, `--max-calls`, `--retry true\|false` | Runs `EvalRunner` over enabled models (`enabled: true` in YAML), writes `eval_results.jsonl`, and auto-generates reports + charts. |
 | `valvecheck run-all` | `--config`, `--seed`, `--tier`, `--max-calls`, `--retry true\|false` | End-to-end `generate` -> `validate` -> `evaluate` (with reports). |
 
-### YAML Config Schema (`configs/default_benchmark.yaml`)
+### YAML Config Schema (`configs/default_config.yaml`)
 - Top-level: `seed`, `output_dir`.
 - `dataset`: `tier`, `output`, `edit_types`, `task_types`.
-- `renderer`: `long_side_px` (default `1500`), `backend` (`resvg-py`).
 - `validate`: `dataset`.
 - `evaluation`: `dataset`, `results_dir`, `rpm`, `temperature`, `max_output_tokens`, `include-blind-baseline`, `retry`, `max_calls`, `models` (list of `{enabled: bool, provider, model_id, base_url, api_key_env}`).
+- Renderer constants (`RENDERER_LONG_SIDE_PX = 1500`, `RENDERER_BACKEND = "resvg-py"`) live in `src/valvecheck/renderer/symbols.py`.
 
 ---
 

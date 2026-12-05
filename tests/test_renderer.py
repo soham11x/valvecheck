@@ -111,7 +111,7 @@ def test_cli_generate_validate_and_eval_max_calls_zero(tmp_path: Path) -> None:
         [
             "evaluate",
             "--config",
-            "configs/default_benchmark.yaml",
+            "configs/default_config.yaml",
             "--dataset",
             str(seed42_manifest),
             "--output",
