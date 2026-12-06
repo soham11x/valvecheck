@@ -638,5 +638,49 @@ def run_all(
     )
 
 
+@app.command()
+def viewer(
+    config: Path = typer.Option(
+        DEFAULT_CONFIG_PATH, "--config", help="Path to YAML benchmark config"
+    ),
+    diagrams: Optional[Path] = typer.Option(
+        None, "--diagrams", help="Diagrams root directory (defaults to config dataset.output)"
+    ),
+    results: Optional[Path] = typer.Option(
+        None, "--results", help="Evaluation results directory (defaults to config evaluation.results_dir)"
+    ),
+    host: str = typer.Option("127.0.0.1", "--host", help="Bind host address"),
+    port: int = typer.Option(8765, "--port", help="Bind port"),
+    no_open: bool = typer.Option(False, "--no-open", help="Do not open the browser automatically"),
+) -> None:
+    """Launch the lightweight read-only local Web UI viewer for demos and diagnostics."""
+    import webbrowser
+
+    from valvecheck.viewer import serve_viewer
+
+    cfg = _load_cfg_or_error(config)
+    diagrams_dir = diagrams if diagrams is not None else Path(_cfg_require(cfg, "dataset", "output"))
+    results_dir = results if results is not None else Path(_cfg_require(cfg, "evaluation", "results_dir"))
+    url = f"http://{host}:{port}"
+
+    console.print(
+        f"[bold cyan]ValveCheck Web UI Viewer[/bold cyan] "
+        f"[dim]|[/dim] [link={url}]{url}[/link]\n"
+        f"  [dim]diagrams:[/dim] {diagrams_dir}  [dim]|  results:[/dim] {results_dir}\n"
+        f"  [dim]Press Ctrl+C to stop.[/dim]"
+    )
+    if not no_open:
+        webbrowser.open(url)
+    try:
+        serve_viewer(
+            diagrams_dir=diagrams_dir,
+            results_dir=results_dir,
+            host=host,
+            port=port,
+        )
+    except KeyboardInterrupt:
+        console.print("\n[dim]Viewer stopped.[/dim]")
+
+
 if __name__ == "__main__":
     app()

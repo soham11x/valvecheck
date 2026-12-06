@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ValveCheck — P&amp;ID Visual Benchmark Viewer</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 36 24" width="32" height="22">
+          <path d="M2 12 H10 M26 12 H34" stroke="currentColor" stroke-width="2.4" fill="none" />
+          <path d="M10 5 L18 12 L10 19 Z M26 5 L18 12 L26 19 Z" stroke="currentColor" stroke-width="2" fill="#ffffff" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <div>
+        <h1>ValveCheck</h1>
+        <p class="subtitle">Graph-First P&amp;ID Visual Benchmark &amp; VLM Diagnostic Viewer</p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <label class="run-picker">
+        <span>Dataset Run</span>
+        <select id="runSelect" aria-label="Select dataset run"></select>
+      </label>
+      <button type="button" id="refreshBtn" class="btn btn-secondary">Refresh</button>
+    </div>
+  </header>
+
+  <nav class="section-nav" aria-label="Viewer sections">
+    <button type="button" class="nav-btn" data-section="overview" aria-current="page">Overview &amp; Leaderboard</button>
+    <button type="button" class="nav-btn" data-section="counterfactuals">Counterfactual Inspector</button>
+    <button type="button" class="nav-btn" data-section="tasks">Task &amp; Failure Gallery</button>
+    <button type="button" class="nav-btn" data-section="diagrams">Diagram Explorer</button>
+  </nav>
+
+  <main class="container">
+    <div id="emptyState" class="empty-state" hidden>
+      <h2>No Generated Datasets Found</h2>
+      <p>No <code>pid_&lt;tier&gt;_&lt;seed&gt;/manifest.json</code> runs were detected under <code id="emptyDiagramsDir">outputs/diagrams</code>.</p>
+      <pre class="code-block">valvecheck generate --seed 42 --tier all
+valvecheck validate --dataset outputs/diagrams
+valvecheck evaluate --dataset outputs/diagrams</pre>
+      <p class="muted">After running the CLI, click <strong>Refresh</strong> above to load the diagrams, counterfactual pairs, and diagnostic results.</p>
+    </div>
+
+    <!-- Section 1: Overview & Leaderboard -->
+    <section id="section-overview" class="view-section">
+      <div id="kpiGrid" class="kpi-grid"></div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2 id="leaderboard-caption">Executive VLM Leaderboard</h2>
+          <span id="evalStatusBadge" class="badge"></span>
+        </div>
+        <div id="leaderboardEmpty" class="inline-notice" hidden>
+          No evaluation results found for this run yet. Run <code>valvecheck evaluate</code> to populate leaderboard metrics, error taxonomy, and diagnostic charts.
+        </div>
+        <div id="leaderboardWrap" tabindex="0" role="region" aria-labelledby="leaderboard-caption" class="table-wrapper" hidden>
+          <table id="leaderboardTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Overall</th>
+                <th>Easy</th>
+                <th>Medium</th>
+                <th>Hard</th>
+                <th>CFS</th>
+                <th>Stubbornness</th>
+                <th>Blind Acc</th>
+                <th>Visual Gain</th>
+                <th>JSON</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboardBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" id="errorTaxonomyPanel" hidden>
+        <div class="panel-header">
+          <h2 id="taxonomy-caption">6-Tier Deterministic Error Taxonomy</h2>
+          <span class="muted">Multimodal failure counts by precedence</span>
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="taxonomy-caption" class="table-wrapper">
+          <table id="taxonomyTable" class="data-table">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>JSON_PARSE</th>
+                <th>VALVE_BLIND</th>
+                <th>CROSSING_BLIND</th>
+                <th>DIRECTION_BLIND</th>
+                <th>SIGNAL_FLUID</th>
+                <th>MULTI_HOP</th>
+              </tr>
+            </thead>
+            <tbody id="taxonomyBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" id="chartsPanel" hidden>
+        <div class="panel-header">
+          <h2>Diagnostic Charts</h2>
+          <span class="muted">Click any chart to inspect full size</span>
+        </div>
+        <div id="chartsGrid" class="charts-grid"></div>
+      </div>
+    </section>
+
+    <!-- Section 2: Counterfactual Inspector -->
+    <section id="section-counterfactuals" class="view-section" hidden>
+      <div class="panel">
+        <div class="panel-header cf-header">
+          <div>
+            <h2>Counterfactual Minimal-Edit Pairs</h2>
+            <p class="muted">Frozen layout geometry &mdash; a single manual valve flips open &harr; closed, inverting ground-truth reachability.</p>
+          </div>
+          <div class="cf-controls">
+            <label class="toggle-control">
+              <input type="checkbox" id="highlightValveToggle" checked />
+              <span>Highlight flipped valve</span>
+            </label>
+            <div class="tabs-inline">
+              <div class="tablist" focusgroup="tablist nomemory" aria-label="Counterfactual comparison mode">
+                <button type="button" id="cf-tab-side" role="tab" aria-selected="true" focusgroupstart>Side-by-Side</button>
+                <button type="button" id="cf-tab-flip" role="tab" aria-selected="false">Flip Toggle</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="cfEmpty" class="inline-notice" hidden>
+          No counterfactual pairs found in this dataset run.
+        </div>
+
+        <div id="cf-panel-side" role="tabpanel" aria-labelledby="cf-tab-side">
+          <div id="cfSideContainer" class="cf-list"></div>
+        </div>
+        <div id="cf-panel-flip" role="tabpanel" aria-labelledby="cf-tab-flip" hidden="until-found">
+          <div id="cfFlipContainer" class="cf-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Task & Failure Gallery -->
+    <section id="section-tasks" class="view-section" hidden>
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Task &amp; Failure Gallery</h2>
+          <span id="taskCountBadge" class="badge"></span>
+        </div>
+        <div class="filters-bar">
+          <label>
+            <span>Model</span>
+            <select id="filterModel"></select>
+          </label>
+          <label>
+            <span>Tier</span>
+            <select id="filterTier">
+              <option value="ALL">All Tiers</option>
+              <option value="EASY">EASY</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="HARD">HARD</option>
+            </select>
+          </label>
+          <label>
+            <span>Task Type</span>
+            <select id="filterTaskType">
+              <option value="ALL">All Task Types</option>
+              <option value="FLOW_REACHABILITY">FLOW_REACHABILITY</option>
+              <option value="ISOLATION_VALVE_ID">ISOLATION_VALVE_ID</option>
+              <option value="VALVE_FAULT_IMPACT">VALVE_FAULT_IMPACT</option>
+              <option value="SIGNAL_VS_FLUID_DISCRIMINATION">SIGNAL_VS_FLUID_DISCRIMINATION</option>
+              <option value="DIRECTED_PATH_AUDIT">DIRECTED_PATH_AUDIT</option>
+            </select>
+          </label>
+          <label>
+            <span>Outcome</span>
+            <select id="filterOutcome">
+              <option value="ALL">All Tasks</option>
+              <option value="FAIL">Failures Only</option>
+              <option value="PASS">Passed Only</option>
+            </select>
+          </label>
+          <label>
+            <span>Error Category</span>
+            <select id="filterError">
+              <option value="ALL">All Errors</option>
+              <option value="VISUAL_BLINDNESS_VALVE">VISUAL_BLINDNESS_VALVE</option>
+              <option value="VISUAL_BLINDNESS_DIRECTION">VISUAL_BLINDNESS_DIRECTION</option>
+              <option value="SIGNAL_FLUID_CONFUSION">SIGNAL_FLUID_CONFUSION</option>
+              <option value="MULTI_HOP_REASONING_ERROR">MULTI_HOP_REASONING_ERROR</option>
+              <option value="JSON_PARSE_ERROR">JSON_PARSE_ERROR</option>
+            </select>
+          </label>
+        </div>
+        <div id="tasksGrid" class="tasks-grid"></div>
+      </div>
+    </section>
+
+    <!-- Section 4: Diagram Explorer -->
+    <section id="section-diagrams" class="view-section" hidden>
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Diagram Bundle Explorer</h2>
+          <span id="diagramCountBadge" class="badge"></span>
+        </div>
+        <div id="diagramsGrid" class="diagrams-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Light-dismiss modal dialog for full-resolution schematic / chart inspection -->
+  <dialog id="imageDialog" closedby="any" aria-labelledby="dialogTitle">
+    <div class="dialog-shell">
+      <div class="dialog-header">
+        <div>
+          <h3 id="dialogTitle">Schematic Inspection</h3>
+          <p id="dialogSubtitle" class="muted"></p>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="btn btn-secondary" aria-label="Close modal">Close (Esc)</button>
+        </form>
+      </div>
+      <div class="dialog-body">
+        <div class="dialog-stage" id="dialogStage">
+          <img id="dialogImg" alt="Enlarged P&amp;ID schematic or chart" />
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

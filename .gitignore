@@ -20,17 +20,10 @@ htmlcov/
 !.env.example
 
 # Generated outputs & caches (keep directory .gitkeep files)
-outputs/dataset/*
-!outputs/dataset/.gitkeep
-outputs/eval/*
-!outputs/eval/.gitkeep
-outputs/report/*
-!outputs/report/.gitkeep
-!outputs/report/charts/
-outputs/report/charts/*
-!outputs/report/charts/.gitkeep
-outputs/validation/*
-!outputs/validation/.gitkeep
+outputs/diagrams/*
+!outputs/diagrams/.gitkeep
+outputs/results/*
+!outputs/results/.gitkeep
 *.sqlite
 *.sqlite3
 

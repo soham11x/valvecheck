@@ -62,6 +62,13 @@ valvecheck evaluate --dataset outputs/diagrams
 valvecheck evaluate --dataset outputs/diagrams --rpm 14 --max-calls 14 --retry false
 ```
 
+### Launch the Demo Web UI Viewer
+
+```bash
+# Serve read-only local Web UI for outputs/diagrams and outputs/results
+valvecheck viewer --port 8765
+```
+
 ### Run End-to-End Pipeline
 
 ```bash
@@ -110,7 +117,7 @@ Dataset manifests index all diagram bundles and graph-derived tasks across the f
 
 ### Evaluation & Reports (`outputs/results/pid_<tier>_<seed>_results/`)
 
-- `eval_results.jsonl` — Graded predictions with deterministic 6-tier error classification.
+- `eval_results.jsonl` — Graded predictions with deterministic 5-tier error classification.
 - `diagnostic_report.md`, `failure_gallery.md`, `task_gallery.md` — Leaderboard (accuracy, CFS, stubbornness, blind baseline, visual gain, JSON compliance), error breakdown, and per-task inspection galleries.
 - `charts/` — `fig1_accuracy_by_difficulty.png`, `fig2_counterfactual_sensitivity.png`, `fig3_accuracy_vs_crossings.png`, `fig4_multimodal_vs_blind.png`.
 - `outputs/database.sqlite` — Persistent SQLite response cache and timestamped request/reasoning audit log.

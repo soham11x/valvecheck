@@ -1,4 +1,4 @@
-"""Deterministic JSON parser, scorer, and 6-tier error classifier."""
+"""Deterministic JSON parser, scorer, and 5-tier error classifier."""
 from __future__ import annotations
 
 import json
@@ -165,21 +165,19 @@ class DeterministicGrader:
         if not result.parse_success or not self.has_valid_schema(task, result.parsed_json):
             return ErrorCategory.JSON_PARSE_ERROR
 
-        # 2 & 3. Counterfactual blindness (identical prediction on both base and edit)
+        # 2. Counterfactual blindness (identical prediction on both base and edit)
         if task.pair_id is not None and paired_result is not None:
             norm_self = self.normalize_prediction(task, result.parsed_json)
             norm_pair = self.normalize_prediction(task, paired_result.parsed_json)
             if paired_result.parse_success and norm_self == norm_pair:
                 if task.edit_type == EditType.VALVE_STATE_FLIP:
                     return ErrorCategory.VISUAL_BLINDNESS_VALVE
-                if task.edit_type == EditType.CROSSING_TYPE_SWAP:
-                    return ErrorCategory.VISUAL_BLINDNESS_CROSSING
 
-        # 4. VISUAL_BLINDNESS_DIRECTION
+        # 3. VISUAL_BLINDNESS_DIRECTION
         if task.task_type == TaskType.DIRECTED_PATH_AUDIT:
             return ErrorCategory.VISUAL_BLINDNESS_DIRECTION
 
-        # 5. SIGNAL_FLUID_CONFUSION
+        # 4. SIGNAL_FLUID_CONFUSION
         if task.task_type == TaskType.SIGNAL_VS_FLUID_DISCRIMINATION:
             return ErrorCategory.SIGNAL_FLUID_CONFUSION
         if task.task_type in _SET_KEY_BY_TASK and result.parsed_json is not None:
@@ -193,5 +191,5 @@ class DeterministicGrader:
             ):
                 return ErrorCategory.SIGNAL_FLUID_CONFUSION
 
-        # 6. MULTI_HOP_REASONING_ERROR
+        # 5. MULTI_HOP_REASONING_ERROR
         return ErrorCategory.MULTI_HOP_REASONING_ERROR

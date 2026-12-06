@@ -57,12 +57,15 @@ valvecheck/
 │   ├── eval/
 │   │   ├── cache.py                # SQLite `ResponseCache` (`cache` + `request_logs` tables)
 │   │   ├── providers.py            # `GeminiProvider` (`google-genai`) & `OpenAICompatibleProvider` (`openai`)
-│   │   ├── grader.py               # `DeterministicGrader` (JSON parsing, coercion, F1/exact scoring, 6-tier errors)
+│   │   ├── grader.py               # `DeterministicGrader` (JSON parsing, coercion, F1/exact scoring, 5-tier errors)
 │   │   └── runner.py               # `EvalRunner` (RPM throttling, retries, streaming reasoning, blind baseline)
-│   └── report/
-│       ├── metrics.py              # `MetricsAggregator` (accuracy, CFS, stubbornness, visual gain, crossings)
-│       ├── charts.py               # `ChartBuilder` (4 Matplotlib PNG charts)
-│       └── generator.py            # `ReportGenerator` (`diagnostic_report.md`, `failure_gallery.md`, `task_gallery.md`)
+│   ├── report/
+│   │   ├── metrics.py              # `MetricsAggregator` (accuracy, CFS, stubbornness, visual gain, crossings)
+│   │   ├── charts.py               # `ChartBuilder` (4 Matplotlib PNG charts)
+│   │   └── generator.py            # `ReportGenerator` (`diagnostic_report.md`, `failure_gallery.md`, `task_gallery.md`)
+│   └── viewer/
+│       ├── server.py               # Read-only stdlib HTTP server & JSON API (`ViewerDataStore`, `dispatch_request`)
+│       └── static/                 # Vanilla HTML/CSS/JS demo viewer (`index.html`, `styles.css`, `app.js`)
 ├── tests/                          # 73 pytest tests across 6 test modules
 ├── Dockerfile                      # python:3.11-slim + cairo/pango/dejavu + editable install
 ├── docker-compose.yml              # Mounts ./outputs and ./configs, loads .env
@@ -169,7 +172,6 @@ Parses the final SVG XML and rejects:
 - **`VALVE_STATE_FLIP` (implemented):** Iterates over manual valves (`gate`/`ball`) sorted by tag, flips `open <-> closed`, and selects the first valve that inverts `FLOW_REACHABILITY` between primary source and primary non-vent sink.
 - Layout geometry (`viewBox`, node `center`/`bbox`/`label_bbox`, edge `polyline`, `jumps`, `junctions`) is frozen; only the valve's `state` and its corresponding DEXPI `Note` in `*.dexpi.json` are updated.
 - Generates paired `FLOW_REACHABILITY` tasks with shared `pair_id` (`<diagram_id>__pair_valve_state_flip`) and `pair_role` (`base` / `edit`).
-- **`CROSSING_TYPE_SWAP`:** Defined in `EditType` and handled by `DeterministicGrader`, but not yet implemented in `CounterfactualMutator`.
 
 ---
 
@@ -216,14 +218,13 @@ Located at `<output_dir>/database.sqlite` (default `outputs/database.sqlite`):
 - **`cache` table:** Keyed by SHA-256 of `provider | model_id | model_parameters | task_id | image_hash | prompt_mode | prompt_text | schema_version`. Stores cleaned response payload (excluding `reasoning` text).
 - **`request_logs` table:** Append-only timestamped log of every `cached`, `live`, and `error` request, storing `request_json`, `response_json`, and separated `thinking_tokens`.
 
-### Grader & 6-Tier Error Precedence (`eval/grader.py`)
+### Grader & 5-Tier Error Precedence (`eval/grader.py`)
 `DeterministicGrader` parses raw JSON (stripping optional markdown fences), normalizes types (e.g. `"true"/"false"/"yes"/"no"/1/0` -> `bool`, case-insensitive stripped tag sets), and classifies any prediction with `primary_score < 1.0` in strict precedence order:
 1. `JSON_PARSE_ERROR` — unparseable JSON or missing/wrong-typed schema key.
 2. `VISUAL_BLINDNESS_VALVE` — paired `VALVE_STATE_FLIP` base and edit predictions are identical.
-3. `VISUAL_BLINDNESS_CROSSING` — paired `CROSSING_TYPE_SWAP` base and edit predictions are identical.
-4. `VISUAL_BLINDNESS_DIRECTION` — incorrect `DIRECTED_PATH_AUDIT`.
-5. `SIGNAL_FLUID_CONFUSION` — incorrect `SIGNAL_VS_FLUID_DISCRIMINATION`, or a set-task prediction includes a signal neighbor or signal tag prefix (`LT-`, `FT-`, `TT-`, `PT-`, `FIC-`, `TIC-`, `PIC-`).
-6. `MULTI_HOP_REASONING_ERROR` — all remaining reasoning errors.
+3. `VISUAL_BLINDNESS_DIRECTION` — incorrect `DIRECTED_PATH_AUDIT`.
+4. `SIGNAL_FLUID_CONFUSION` — incorrect `SIGNAL_VS_FLUID_DISCRIMINATION`, or a set-task prediction includes a signal neighbor or signal tag prefix (`LT-`, `FT-`, `TT-`, `PT-`, `FIC-`, `TIC-`, `PIC-`).
+5. `MULTI_HOP_REASONING_ERROR` — all remaining reasoning errors.
 
 ### Diagnostic Metrics (`report/metrics.py`)
 - **Overall / Per-Tier / Per-Task Accuracy:** Mean `primary_score` on `multimodal` results.
@@ -244,6 +245,7 @@ Entry point: `valvecheck` (`src/valvecheck/cli.py`). Default config: `configs/de
 | `valvecheck validate` | `--config`, `--dataset` (file or dir) | Runs `SVGAuditor` across resolved manifests (hashes, `layout.audit`, `verify_svg_agreement`). Exits non-zero on failure. |
 | `valvecheck evaluate` | `--config`, `--dataset`, `--output`, `--rpm`, `--max-calls`, `--retry true\|false` | Runs `EvalRunner` over enabled models (`enabled: true` in YAML), writes `eval_results.jsonl`, and auto-generates reports + charts. |
 | `valvecheck run-all` | `--config`, `--seed`, `--tier`, `--max-calls`, `--retry true\|false` | End-to-end `generate` -> `validate` -> `evaluate` (with reports). |
+| `valvecheck viewer` | `--config`, `--diagrams`, `--results`, `--host`, `--port`, `--no-open` | Launches a read-only local Web UI (`http://127.0.0.1:8765`) for demoing leaderboards, counterfactual pairs, tasks, and diagrams. |
 
 ### YAML Config Schema (`configs/default_config.yaml`)
 - Top-level: `seed`, `output_dir`.

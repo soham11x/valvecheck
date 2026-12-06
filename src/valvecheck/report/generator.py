@@ -200,11 +200,10 @@ class ReportGenerator:
         # Prioritize counterfactual blindness failures, then other failures
         priority = {
             ErrorCategory.VISUAL_BLINDNESS_VALVE: 0,
-            ErrorCategory.VISUAL_BLINDNESS_CROSSING: 1,
-            ErrorCategory.SIGNAL_FLUID_CONFUSION: 2,
-            ErrorCategory.VISUAL_BLINDNESS_DIRECTION: 3,
-            ErrorCategory.MULTI_HOP_REASONING_ERROR: 4,
-            ErrorCategory.JSON_PARSE_ERROR: 5,
+            ErrorCategory.SIGNAL_FLUID_CONFUSION: 1,
+            ErrorCategory.VISUAL_BLINDNESS_DIRECTION: 2,
+            ErrorCategory.MULTI_HOP_REASONING_ERROR: 3,
+            ErrorCategory.JSON_PARSE_ERROR: 4,
         }
         failures = [
             r
