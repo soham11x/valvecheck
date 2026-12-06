@@ -4,6 +4,12 @@ Deterministic synthetic P&ID visual reasoning benchmark and multi-VLM diagnostic
 
 > **Disclaimer:** ValveCheck generates a synthetic proxy for real P&IDs. Diagrams are structurally plausible reasoning benchmarks, not engineering-correct or HAZOP-valid designs.
 
+## Demo Video
+
+[![ValveCheck Demo Video](https://img.youtube.com/vi/LCmLw-4N2XE/maxresdefault.jpg)](https://youtu.be/LCmLw-4N2XE)
+
+Click the thumbnail above to watch the demo on YouTube: [https://youtu.be/LCmLw-4N2XE](https://youtu.be/LCmLw-4N2XE).
+
 See [AGENTS.md](AGENTS.md) for the complete technical reference covering architecture invariants, module boundaries, DEXPI 2.0.1 mapping, canonical v4 schemas, solver/grader semantics, and extension guidelines.
 
 ## Architecture Overview
@@ -31,7 +37,7 @@ pip install -e .
 valvecheck --help
 ```
 
-Copy `.env.example` to `.env` and `configs/default_config.example.yaml` to `configs/default_config.yaml`, then set API keys (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`) and enable models in `configs/default_config.yaml`.
+Copy `.env.example` to `.env` and set API keys (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`), and copy `configs/default_config.example.yaml` to `configs/default_config.yaml` to configure any models you want enabled.
 
 ### Generate a Dataset
 
