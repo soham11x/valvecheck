@@ -31,7 +31,7 @@ pip install -e .
 valvecheck --help
 ```
 
-Copy `.env.example` to `.env` and set API keys (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`) for any cloud models enabled in `configs/default_config.yaml`.
+Copy `.env.example` to `.env` and `configs/default_config.example.yaml` to `configs/default_config.yaml`, then set API keys (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`) and enable models in `configs/default_config.yaml`.
 
 ### Generate a Dataset
 
