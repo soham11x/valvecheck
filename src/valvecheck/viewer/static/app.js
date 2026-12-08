@@ -1168,7 +1168,7 @@
           failures += 1;
         }
 
-        if (failures >= 6) {
+        if (failures >= 10) {
           finish({
             status: 'failed',
             error: 'Lost connection to the ValveCheck server while tracking job progress.',
@@ -1177,7 +1177,7 @@
               title: 'Connection Interrupted',
               message: 'Lost connection to the ValveCheck server while tracking progress.',
               user_action: 'Make sure the ValveCheck server is running, then restart the operation.',
-              raw_error: 'SSE stream closed and polling failed 6 consecutive times.',
+              raw_error: 'SSE stream closed and polling failed 10 consecutive times.',
             },
           });
           return;

@@ -1020,7 +1020,8 @@ def _make_handler(
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "no-store")
+                self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+                self.send_header("Pragma", "no-cache")
                 self.end_headers()
                 if not head_only:
                     self.wfile.write(body)
@@ -1078,25 +1079,34 @@ def _make_handler(
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache, no-transform")
             self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Transfer-Encoding", "chunked")
             self.send_header("Connection", "close")
             self.end_headers()
             self.close_connection = True
+
+            def _write_chunk(data: bytes) -> None:
+                self.wfile.write(f"{len(data):x}\r\n".encode("ascii") + data + b"\r\n")
+                self.wfile.flush()
+
             last_seq = -1
+            started = time.monotonic()
             try:
                 while True:
+                    # Close cleanly before Fly/reverse-proxy 60s streaming cutoffs; client seamlessly resumes via polling.
+                    if time.monotonic() - started >= 45.0:
+                        break
                     prev_seq = last_seq
-                    snap, last_seq = jobs.wait_for_update(job_id, last_seq, timeout=8.0)
+                    snap, last_seq = jobs.wait_for_update(job_id, last_seq, timeout=5.0)
                     if snap is None:
                         break
                     if last_seq == prev_seq and snap["status"] == "running":
-                        self.wfile.write(b": keepalive\n\n")
-                        self.wfile.flush()
+                        _write_chunk(b": keepalive\n\n")
                         continue
-                    chunk = f"data: {json.dumps(snap)}\n\n".encode("utf-8")
-                    self.wfile.write(chunk)
-                    self.wfile.flush()
+                    _write_chunk(f"data: {json.dumps(snap)}\n\n".encode("utf-8"))
                     if snap["status"] != "running":
                         break
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, OSError):
                 return
 
