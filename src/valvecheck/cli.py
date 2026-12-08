@@ -27,10 +27,6 @@ from valvecheck.config import (
     load_config,
     require_config,
 )
-from valvecheck.eval import EvalRunner, EvaluationAbortedError, ResponseCache
-from valvecheck.generator.pipeline import dataset_run_dir, generate_dataset, resolve_tiers
-from valvecheck.report import ReportGenerator
-from valvecheck.validation import SVGAuditor
 
 
 def _load_cfg_or_error(config: Path) -> dict[str, Any]:
@@ -183,6 +179,8 @@ def generate(
     ),
 ) -> None:
     """Generate validated graph-first P&ID diagram bundles (one pid_<tier>_<seed> folder per seed)."""
+    from valvecheck.generator.pipeline import generate_dataset, resolve_tiers
+
     cfg = _load_cfg_or_error(config)
 
     resolved_seeds: list[int] = list(seed or [])
@@ -291,6 +289,8 @@ def validate(
     ),
 ) -> None:
     """Audit artifact hashes, geometry invariants, and visible SVG agreement."""
+    from valvecheck.validation import SVGAuditor
+
     cfg = _load_cfg_or_error(config)
     resolved_dataset = dataset if dataset is not None else Path(_cfg_require(cfg, "validate", "dataset"))
     targets = _resolve_manifest_paths(resolved_dataset)
@@ -402,6 +402,9 @@ def evaluate(
     ),
 ) -> None:
     """Run cached multi-VLM evaluation and generate diagnostic reports into results/."""
+    from valvecheck.eval import EvalRunner, EvaluationAbortedError, ResponseCache
+    from valvecheck.report import ReportGenerator
+
     cfg = _load_cfg_or_error(config)
     out_root = Path(_cfg_require(cfg, "output_dir"))
 
@@ -607,6 +610,8 @@ def run_all(
     ),
 ) -> None:
     """Run end-to-end pipeline: generate -> validate -> evaluate (with reports)."""
+    from valvecheck.generator.pipeline import dataset_run_dir, generate_dataset, resolve_tiers
+
     cfg = _load_cfg_or_error(config)
     ds_dir = Path(_cfg_require(cfg, "dataset", "output"))
     results_dir = Path(_cfg_require(cfg, "evaluation", "results_dir"))

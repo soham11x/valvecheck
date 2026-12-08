@@ -13,6 +13,8 @@ COPY . .
 RUN pip install --no-cache-dir --no-deps -e . && mkdir -p outputs/diagrams outputs/results
 
 ENV PORT=7860
+ENV PYTHONUNBUFFERED=1
+ENV MPLCONFIGDIR=/tmp/matplotlib
 EXPOSE 7860
 
-CMD ["sh", "-c", "valvecheck viewer --diagrams outputs/diagrams --results outputs/results --host 0.0.0.0 --port ${PORT:-7860} --no-open"]
+CMD ["sh", "-c", "exec valvecheck viewer --diagrams outputs/diagrams --results outputs/results --host 0.0.0.0 --port ${PORT:-7860} --no-open"]

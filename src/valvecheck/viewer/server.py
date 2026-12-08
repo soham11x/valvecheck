@@ -15,17 +15,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from valvecheck.eval import (
-    EvalRunner,
-    EvaluationAbortedError,
-    ResponseCache,
-    classify_provider_error,
-)
-from valvecheck.generator.pipeline import dataset_run_dir, generate_dataset, resolve_tiers
-from valvecheck.report import ReportGenerator
 from valvecheck.report.metrics import MetricsAggregator
 from valvecheck.schemas import DatasetManifest, EvalResult, PairRole
-from valvecheck.validation import SVGAuditor
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -526,6 +517,8 @@ class JobManager:
             return json.loads(json.dumps(job)), seq
 
     def start_generate(self, seed: int, tier: str) -> dict[str, Any]:
+        from valvecheck.generator.pipeline import dataset_run_dir, generate_dataset, resolve_tiers
+
         tier_label, tier_list = resolve_tiers(tier)
         run_name = dataset_run_dir(self.store.diagrams_dir, tier_label, seed).name
         job_id = self._create_job("generate", {"seed": seed, "tier": tier_label, "run_name": run_name})
@@ -612,6 +605,8 @@ class JobManager:
                     )
 
             try:
+                from valvecheck.validation import SVGAuditor
+
                 report = SVGAuditor().run_audit(mp, progress_callback=_cb)
                 elapsed = round(time.perf_counter() - t0, 2)
                 self._finish_job(
@@ -774,6 +769,14 @@ class JobManager:
                         thinking_chars=0,
                         event_type="error",
                     )
+
+            from valvecheck.eval import (
+                EvalRunner,
+                EvaluationAbortedError,
+                ResponseCache,
+                classify_provider_error,
+            )
+            from valvecheck.report import ReportGenerator
 
             try:
                 runner = EvalRunner(
@@ -1065,6 +1068,12 @@ def _make_handler(
     return ViewerHandler
 
 
+class _ViewerHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    request_queue_size = 64
+    daemon_threads = True
+
+
 def create_viewer_server(
     diagrams_dir: Path,
     results_dir: Path,
@@ -1081,7 +1090,7 @@ def create_viewer_server(
     )
     jobs = JobManager(store=store)
     handler = _make_handler(store, static_dir=static_dir, jobs=jobs)
-    return ThreadingHTTPServer((host, port), handler)
+    return _ViewerHTTPServer((host, port), handler)
 
 
 def serve_viewer(

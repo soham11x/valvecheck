@@ -4,10 +4,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import matplotlib
+def _get_plt() -> Any:
+    import matplotlib
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    return plt
 
 
 class ChartBuilder:
@@ -30,6 +33,7 @@ class ChartBuilder:
     def _fig1_accuracy_by_difficulty(
         self, models: list[str], per_model: dict[str, Any], output_dir: Path
     ) -> Path:
+        plt = _get_plt()
         out = output_dir / "fig1_accuracy_by_difficulty.png"
         tiers = ["EASY", "MEDIUM", "HARD"]
         fig, ax = plt.subplots(figsize=(8, 4.5))
@@ -55,6 +59,7 @@ class ChartBuilder:
     def _fig2_counterfactual_sensitivity(
         self, models: list[str], per_model: dict[str, Any], output_dir: Path
     ) -> Path:
+        plt = _get_plt()
         out = output_dir / "fig2_counterfactual_sensitivity.png"
         edit_types = sorted(
             {
@@ -89,6 +94,7 @@ class ChartBuilder:
     def _fig3_accuracy_vs_crossings(
         self, models: list[str], per_model: dict[str, Any], output_dir: Path
     ) -> Path:
+        plt = _get_plt()
         out = output_dir / "fig3_accuracy_vs_crossings.png"
         fig, ax = plt.subplots(figsize=(8, 4.5))
         plotted = False
@@ -116,6 +122,7 @@ class ChartBuilder:
     def _fig4_multimodal_vs_blind(
         self, models: list[str], per_model: dict[str, Any], output_dir: Path
     ) -> Path:
+        plt = _get_plt()
         out = output_dir / "fig4_multimodal_vs_blind.png"
         fig, ax = plt.subplots(figsize=(8, 4.5))
         if models:
