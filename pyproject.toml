@@ -7,12 +7,11 @@ name = "valvecheck"
 version = "0.1.0"
 description = "Deterministic P&ID Visual Task Factory and VLM Evaluation Harness"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "networkx>=3.3",
     "pydantic>=2.9",
     "pydexpi>=2.1.0",
-    "cairosvg>=2.7.1",
     "resvg-py>=0.2",
     "Pillow>=10.4",
     "numpy>=1.26",
