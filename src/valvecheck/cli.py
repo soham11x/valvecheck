@@ -27,7 +27,7 @@ from valvecheck.config import (
     load_config,
     require_config,
 )
-from valvecheck.eval import EvalRunner, ResponseCache
+from valvecheck.eval import EvalRunner, EvaluationAbortedError, ResponseCache
 from valvecheck.generator.pipeline import dataset_run_dir, generate_dataset, resolve_tiers
 from valvecheck.report import ReportGenerator
 from valvecheck.validation import SVGAuditor
@@ -514,13 +514,10 @@ def evaluate(
                         f"Retry {event['attempt']}/{event['max_retries']} in {event['delay']:.0f}s "
                         f"for [bold]{event['task_id']}[/bold] ({event['mode']}) — [yellow]{event['error']}[/yellow]"
                     )
-                elif stage == "item_skipped":
-                    if prog_task is not None:
-                        progress.advance(prog_task, 1)
+                elif stage == "eval_aborted":
                     progress.console.print(
-                        f"  [red]✗[/red] [{event['idx']}/{event['total']}] "
-                        f"Skipped [bold]{event['task_id']}[/bold] ({event['model_id']} · {event['mode']}) "
-                        f"— [red]{event['error']}[/red]"
+                        f"  [bold red]✗ STOPPED[/bold red] [{event['idx']}/{event['total']}] "
+                        f"[bold]{event['title']}[/bold] — {event['message']}"
                     )
                 elif stage == "item_done":
                     if prog_task is not None:
@@ -547,17 +544,26 @@ def evaluate(
                         f"[dim]Step 3/3:[/dim] Writing {event['total_written']} result(s) to [bold]{event['output_jsonl']}[/bold]..."
                     )
 
-            results = runner.run(
-                manifest_path=mp,
-                output_jsonl=output_jsonl,
-                models=models,
-                include_blind_baseline=include_blind,
-                max_calls=remaining_calls,
-                temperature=temperature,
-                max_output_tokens=max_output_tokens,
-                retry=resolved_retry,
-                progress_callback=_on_progress,
-            )
+            try:
+                results = runner.run(
+                    manifest_path=mp,
+                    output_jsonl=output_jsonl,
+                    models=models,
+                    include_blind_baseline=include_blind,
+                    max_calls=remaining_calls,
+                    temperature=temperature,
+                    max_output_tokens=max_output_tokens,
+                    retry=resolved_retry,
+                    progress_callback=_on_progress,
+                )
+            except EvaluationAbortedError as exc:
+                console.print(
+                    f"[bold red]Evaluation stopped ({exc.code}):[/bold red] {exc.title}\n"
+                    f"  [red]{exc.detail}[/red]\n"
+                    f"  [yellow]Next step:[/yellow] {exc.user_action}\n"
+                    f"  [dim]Raw error: {exc.raw_error}[/dim]"
+                )
+                raise typer.Exit(code=1) from exc
 
         dt = time.perf_counter() - t0
         run_summary = getattr(runner, "last_run_summary", {})

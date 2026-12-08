@@ -96,6 +96,10 @@ def test_viewer_store_and_http_endpoints(tmp_path: Path) -> None:
     assert 'id="reload-warning-dialog"' in html
     assert 'id="theme-toggle-btn"' in html
     assert 'name="color-scheme"' in html
+    assert 'id="eval-error-box"' in html
+    assert 'id="stop-eval-btn"' in html
+    assert 'id="plan-max-tokens" type="number" min="256" step="1"' in html
+    assert 'id="model-api-key" type="text"' in html
 
     status, ctype, _ = dispatch_request(store, "/static/styles.css")
     assert status == 200
@@ -273,6 +277,113 @@ def test_viewer_job_endpoints_generate_validate_evaluate(tmp_path: Path) -> None
     run_data_solo = store.load_run("pid_easy_42")
     assert run_data_solo is not None
     assert run_data_solo["eval"]["summary"]["models"] == ["stub-model-c"]
+
+    # 3d. Malformed base_url is rejected immediately with HTTP 400
+    status, _, body = dispatch_post_request(
+        store,
+        jobs,
+        "/api/jobs/evaluate",
+        json.dumps(
+            {
+                "run_name": "pid_easy_42",
+                "models": [{"provider": "openai_compatible", "model_id": "m", "base_url": "bad-url"}],
+                "api_key": "k",
+            }
+        ).encode("utf-8"),
+    )
+    assert status == 400
+    assert "invalid base_url" in json.loads(body.decode("utf-8"))["error"].lower()
+
+    # 3e. Fatal provider auth/model error aborts job immediately with structured error_info and writes no results
+    class _AuthFailProvider(VLMProvider):
+        def generate(self, *args, **kwargs):
+            raise RuntimeError("Error code: 401 - Incorrect API key provided")
+
+    fail_store = ViewerDataStore(
+        diagrams_dir=tmp_path / "diagrams",
+        results_dir=tmp_path / "results_fail",
+        database_path=tmp_path / "database_fail.sqlite",
+    )
+    fail_jobs = JobManager(store=fail_store, provider_factory=lambda _p, _m: _AuthFailProvider("bad-key-model"))
+    status, _, body = dispatch_post_request(
+        fail_store,
+        fail_jobs,
+        "/api/jobs/evaluate",
+        json.dumps(
+            {
+                "run_name": "pid_easy_42",
+                "models": [{"provider": "openai", "model_id": "bad-key-model", "api_key": "wrong-key"}],
+                "include_blind_baseline": False,
+                "rpm": 0,
+            }
+        ).encode("utf-8"),
+    )
+    assert status == 202
+    fail_job_id = json.loads(body.decode("utf-8"))["job_id"]
+    for _ in range(200):
+        s, _, b = dispatch_request(fail_store, f"/api/jobs/{fail_job_id}", jobs=fail_jobs)
+        assert s == 200
+        fj = json.loads(b.decode("utf-8"))
+        if fj["status"] != "running":
+            break
+        time.sleep(0.05)
+    assert fj["status"] == "failed"
+    assert fj["error_info"]["code"] == "AUTH_ERROR"
+    assert not (tmp_path / "results_fail" / "pid_easy_42_results" / "eval_results.jsonl").exists()
+
+    # 3f. Cancelling a running evaluation stops it cleanly with USER_CANCELLED
+    import threading
+
+    first_started = threading.Event()
+    release_first = threading.Event()
+
+    class _SlowProvider(VLMProvider):
+        def generate(self, *args, **kwargs):
+            first_started.set()
+            release_first.wait(timeout=5.0)
+            return {
+                "raw_response": '{"reachable": true}',
+                "finish_reason": "stop",
+                "latency_ms": 10,
+                "input_tokens": 5,
+                "output_tokens": 5,
+            }
+
+    cancel_store = ViewerDataStore(
+        diagrams_dir=tmp_path / "diagrams",
+        results_dir=tmp_path / "results_cancel",
+        database_path=tmp_path / "database_cancel.sqlite",
+    )
+    cancel_jobs = JobManager(store=cancel_store, provider_factory=lambda _p, _m: _SlowProvider("slow-model"))
+    status, _, body = dispatch_post_request(
+        cancel_store,
+        cancel_jobs,
+        "/api/jobs/evaluate",
+        json.dumps(
+            {
+                "run_name": "pid_easy_42",
+                "models": [{"provider": "local", "model_id": "slow-model"}],
+                "include_blind_baseline": False,
+                "rpm": 0,
+            }
+        ).encode("utf-8"),
+    )
+    assert status == 202
+    cancel_job_id = json.loads(body.decode("utf-8"))["job_id"]
+    assert first_started.wait(timeout=3.0)
+    status, _, _ = dispatch_post_request(cancel_store, cancel_jobs, f"/api/jobs/{cancel_job_id}/cancel", b"{}")
+    assert status == 200
+    release_first.set()
+    for _ in range(200):
+        s, _, b = dispatch_request(cancel_store, f"/api/jobs/{cancel_job_id}", jobs=cancel_jobs)
+        assert s == 200
+        cj = json.loads(b.decode("utf-8"))
+        if cj["status"] != "running":
+            break
+        time.sleep(0.05)
+    assert cj["status"] == "failed"
+    assert cj["error_info"]["code"] == "USER_CANCELLED"
+    assert not (tmp_path / "results_cancel" / "pid_easy_42_results" / "eval_results.jsonl").exists()
 
     # 4. Delete run via POST (removes both diagrams and results folders)
     status, _, body = dispatch_post_request(

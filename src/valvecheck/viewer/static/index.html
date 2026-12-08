@@ -32,33 +32,33 @@
   <div class="page-frame max-w-6xl w-full mx-auto min-h-[calc(100vh-1rem)] sm:min-h-[calc(100vh-2rem)] flex flex-col overflow-x-clip">
     <!-- Top Header: Brand (left) · 3 Tabs (center) · Generate Button (right) -->
     <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 rounded-t-[13px]">
-      <div class="px-4 sm:px-6 h-14 grid grid-cols-3 items-center gap-3">
-        <div class="justify-self-start">
+      <div class="px-3 sm:px-6 h-14 flex items-center justify-between gap-2 md:grid md:grid-cols-3 md:gap-3">
+        <div class="justify-self-start flex-shrink-0">
           <span class="font-semibold text-lg text-pipe tracking-tight">ValveCheck</span>
         </div>
 
         <nav class="justify-self-center flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-sm" role="tablist" aria-label="Primary workflow">
-          <button type="button" data-view="generate" class="nav-tab inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+          <button type="button" data-view="generate" title="Diagrams" aria-label="Diagrams" class="nav-tab inline-flex items-center justify-center gap-1.5 px-2.5 md:px-3 py-1.5 md:py-1 rounded-md font-medium transition-colors">
+            <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5z" />
             </svg>
-            <span>Diagrams</span>
+            <span class="hidden md:inline">Diagrams</span>
           </button>
-          <button type="button" data-view="evaluate" class="nav-tab inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+          <button type="button" data-view="evaluate" title="Evaluate" aria-label="Evaluate" class="nav-tab inline-flex items-center justify-center gap-1.5 px-2.5 md:px-3 py-1.5 md:py-1 rounded-md font-medium transition-colors">
+            <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
             </svg>
-            <span>Evaluate</span>
+            <span class="hidden md:inline">Evaluate</span>
           </button>
-          <button type="button" data-view="viewer" class="nav-tab inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+          <button type="button" data-view="viewer" title="Results" aria-label="Results" class="nav-tab inline-flex items-center justify-center gap-1.5 px-2.5 md:px-3 py-1.5 md:py-1 rounded-md font-medium transition-colors">
+            <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
             </svg>
-            <span>Results</span>
+            <span class="hidden md:inline">Results</span>
           </button>
         </nav>
 
-        <div class="justify-self-end flex items-center gap-1.5">
+        <div class="justify-self-end flex items-center gap-1.5 flex-shrink-0">
           <a href="https://github.com/soham11x/valvecheck" target="_blank" rel="noopener noreferrer"
             title="View on GitHub" aria-label="View ValveCheck on GitHub"
             class="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-pipe transition-colors">
@@ -87,12 +87,12 @@
               <span class="sr-only">Switch to light theme</span>
             </span>
           </button>
-          <button id="open-generate-btn" type="button"
-            class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <button id="open-generate-btn" type="button" title="Generate New Dataset" aria-label="Generate New Dataset"
+            class="inline-flex items-center justify-center gap-1.5 h-8 w-8 md:w-auto md:px-3.5 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors">
+            <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
-            <span>Generate</span>
+            <span class="hidden md:inline">Generate</span>
           </button>
         </div>
       </div>
@@ -165,7 +165,7 @@
             <div class="flex items-center gap-2 text-xs text-slate-500">
               <span id="models-selected-count">0 models selected</span>
               <span class="text-slate-300">·</span>
-              <span>Reloading the page clears API keys, active progress, and unsaved session state.</span>
+              <span>API keys are encrypted in this tab session only &amp; cleared when you close the tab.</span>
             </div>
             <button id="open-eval-plan-btn" type="button"
               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors disabled:opacity-40">
@@ -179,18 +179,55 @@
 
         <!-- Live Multi-Model Eval Progress Card -->
         <div id="eval-status" class="hidden bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
-          <div class="flex items-center justify-between text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span id="eval-status-msg" class="font-medium text-slate-700">Starting...</span>
-            <span id="eval-thinking-badge" class="text-signal font-mono"></span>
+            <div class="flex items-center gap-2.5 ml-auto">
+              <span id="eval-thinking-badge" class="text-signal font-mono"></span>
+              <button id="stop-eval-btn" type="button"
+                class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-rose-300 bg-white text-rose-700 text-[11px] font-medium hover:bg-rose-50 disabled:opacity-50">
+                <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="6" y="6" width="12" height="12" rx="1.5" />
+                </svg>
+                <span>Stop Evaluation</span>
+              </button>
+            </div>
           </div>
           <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
             <div id="eval-progress-bar" class="h-full bg-signal transition-all duration-300" style="width: 0%"></div>
           </div>
           <div id="eval-log" class="bg-slate-900 text-slate-100 font-mono text-xs rounded-lg p-3 max-h-52 overflow-y-auto space-y-1"></div>
+          <!-- Structured Evaluation Error Alert -->
+          <div id="eval-error-box" class="hidden rounded-xl border border-rose-300 bg-rose-100/75 p-4 space-y-2.5 text-xs">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="flex items-center gap-2 font-semibold text-rose-800">
+                <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                </svg>
+                <span id="eval-error-title">Evaluation Stopped</span>
+              </div>
+              <span id="eval-error-code" class="px-2 py-0.5 rounded-full bg-white/80 border border-rose-300 font-mono text-[11px] font-semibold text-rose-800"></span>
+            </div>
+            <p id="eval-error-message" class="text-slate-800 leading-relaxed"></p>
+            <p id="eval-error-action" class="font-medium text-slate-700 leading-relaxed"></p>
+            <details class="pt-0.5">
+              <summary class="cursor-pointer text-[11px] text-slate-500 hover:text-slate-800 select-none">Show provider error details</summary>
+              <pre id="eval-error-raw" class="mt-1.5 p-2.5 rounded-lg bg-slate-900 text-rose-300 font-mono text-[11px] whitespace-pre-wrap break-words max-h-36 overflow-y-auto"></pre>
+            </details>
+            <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button id="eval-fix-model-btn" type="button"
+                class="hidden px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-medium hover:bg-slate-50">
+                Edit Model &amp; Credentials
+              </button>
+              <button id="eval-restart-btn" type="button"
+                class="px-3.5 py-1.5 rounded-lg bg-pipe text-white text-xs font-medium hover:bg-signal">
+                Review &amp; Restart Evaluation
+              </button>
+            </div>
+          </div>
           <div id="eval-done-cta" class="hidden flex justify-end">
             <button id="go-viewer-btn" type="button"
               class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700">
-              <span>Open Combined Results</span>
+              <span>Open Results</span>
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
               </svg>
@@ -334,7 +371,7 @@
         </svg>
       </button>
     </div>
-    <form id="model-form" class="p-5 space-y-3.5">
+    <form id="model-form" autocomplete="off" class="p-5 space-y-3.5">
       <input id="model-edit-id" type="hidden" value="" />
 
       <div>
@@ -350,13 +387,13 @@
 
       <div>
         <label for="model-id-input" class="block text-xs font-medium text-slate-600 mb-1">Model ID</label>
-        <input id="model-id-input" type="text" required placeholder="e.g. gemini-2.5-flash"
+        <input id="model-id-input" type="text" required autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. gemini-2.5-flash"
           class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-signal/40" />
       </div>
 
       <div id="model-baseurl-wrap" class="hidden">
         <label for="model-base-url" class="block text-xs font-medium text-slate-600 mb-1">Base URL</label>
-        <input id="model-base-url" type="url" placeholder="https://openrouter.ai/api/v1"
+        <input id="model-base-url" type="url" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="https://openrouter.ai/api/v1"
           class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-signal/40" />
       </div>
 
@@ -366,8 +403,8 @@
           <span id="model-env-badge" class="text-[11px] font-medium"></span>
         </div>
         <div class="relative">
-          <input id="model-api-key" type="password" autocomplete="off" placeholder="Enter your API key (kept in browser session only)"
-            class="w-full text-sm border border-slate-300 rounded-lg pl-3 pr-9 py-2 focus:outline-none focus:ring-2 focus:ring-signal/40" />
+          <input id="model-api-key" type="text" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" data-lpignore="true" data-1p-ignore="true" placeholder="Enter your API key (kept in browser session only)"
+            class="secret-mask w-full text-sm border border-slate-300 rounded-lg pl-3 pr-9 py-2 focus:outline-none focus:ring-2 focus:ring-signal/40" />
           <button id="toggle-key-btn" type="button" title="Show or hide API key" aria-label="Show or hide API key"
             class="absolute inset-y-0 right-0 px-2.5 text-slate-400 hover:text-slate-700">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
@@ -454,7 +491,7 @@
           </div>
           <div>
             <label for="plan-max-tokens" class="block text-xs font-medium text-slate-600 mb-1">Max Tokens</label>
-            <input id="plan-max-tokens" type="number" min="256" step="1024" value="32768"
+            <input id="plan-max-tokens" type="number" min="256" step="1" value="32768"
               class="w-full text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-signal/40" />
           </div>
           <div>
@@ -653,10 +690,10 @@
             <svg class="w-4 h-4 flex-shrink-0 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
             </svg>
-            <span>Important: Avoid Reloading the Page</span>
+            <span>Session &amp; Active Run Notice</span>
           </div>
           <p class="text-[11px] text-amber-900/90 leading-relaxed">
-            Reloading or closing this tab loses all in-progress generation/evaluation streams, clears your session API keys, and resets unsaved dataset or session state.
+            Avoid reloading while a generation, validation, or evaluation is running—refreshing disconnects the live progress view. API keys are encrypted in browser session storage and cleared when you close this tab.
           </p>
         </div>
       </div>
@@ -687,14 +724,14 @@
       <svg class="w-5 h-5 flex-shrink-0 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
       </svg>
-      <h1 id="reload-warning-title" class="text-sm font-semibold text-amber-950">Reloading will lose your session</h1>
+      <h1 id="reload-warning-title" class="text-sm font-semibold text-amber-950">A process is still running</h1>
     </div>
     <div class="p-5 space-y-3 text-xs text-slate-600 leading-relaxed">
       <p id="reload-warning-msg">
-        Reloading this page will clear all in-progress work, session API keys, and any unsaved dataset or evaluation state.
+        Reloading now will disconnect the live progress bar and log stream for the active generation, validation, or evaluation job.
       </p>
       <p id="reload-warning-sub" class="text-[11px] text-slate-500">
-        If an evaluation or generation is currently running, stay on this page until it completes.
+        Stay on this page until the current job finishes (closing the tab will also clear your encrypted session API keys).
       </p>
     </div>
     <div class="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50">

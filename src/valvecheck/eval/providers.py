@@ -85,6 +85,10 @@ class VLMProvider(ABC):
     def __init__(self, model_id: str) -> None:
         self.model_id = model_id
 
+    def verify_credentials(self) -> None:
+        """Optional lightweight pre-flight check when all tasks would otherwise hit cache."""
+        return None
+
     @abstractmethod
     def generate(
         self,
@@ -121,6 +125,9 @@ class GeminiProvider(VLMProvider):
         from google import genai
 
         self._client = genai.Client(api_key=resolved_key)
+
+    def verify_credentials(self) -> None:
+        self._client.models.get(model=self.model_id)
 
     def generate(
         self,
@@ -228,7 +235,32 @@ class OpenAICompatibleProvider(VLMProvider):
             resolved_key = "local"
         from openai import OpenAI
 
-        self._client = OpenAI(api_key=resolved_key, base_url=base_url)
+        # Disable hidden SDK retries so EvalRunner controls retry policy & fast-fail exactly.
+        self._base_url = base_url
+        self._api_key = resolved_key
+        self._client = OpenAI(api_key=resolved_key, base_url=base_url, max_retries=0)
+
+    def verify_credentials(self) -> None:
+        base = (self._base_url or "").lower()
+        if "api.openai.com" in base:
+            self._client.models.retrieve(self.model_id)
+        elif "openrouter.ai" in base:
+            import urllib.error
+            import urllib.request
+
+            req = urllib.request.Request(
+                f"{self._base_url.rstrip('/')}/auth/key",
+                headers={"Authorization": f"Bearer {self._api_key}"},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    if resp.status >= 400:
+                        raise RuntimeError(f"Error code: {resp.status} - Unauthorized")
+            except urllib.error.HTTPError as exc:
+                if exc.code in (401, 402, 403):
+                    raise RuntimeError(f"Error code: {exc.code} - {exc.reason}") from exc
+            except urllib.error.URLError as exc:
+                raise ConnectionError(f"Connection error: {exc.reason}") from exc
 
     def generate(
         self,
@@ -274,6 +306,11 @@ class OpenAICompatibleProvider(VLMProvider):
                 kwargs["stream_options"] = {"include_usage": True}
             stream = self._client.chat.completions.create(**kwargs)
             for chunk in stream:
+                err_obj = getattr(chunk, "error", None)
+                if err_obj is None and isinstance(getattr(chunk, "model_extra", None), dict):
+                    err_obj = chunk.model_extra.get("error")
+                if err_obj:
+                    raise RuntimeError(f"Provider stream error: {err_obj}")
                 if getattr(chunk, "usage", None) is not None:
                     usage = chunk.usage
                 choices = getattr(chunk, "choices", None) or []

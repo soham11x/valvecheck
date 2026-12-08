@@ -4,7 +4,7 @@
 
 | Model | Overall Acc | Easy | Medium | Hard | CFS | Stubbornness | Blind Acc | Visual Gain | JSON Compliance |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gemini-3.5-flash-lite` | 61.9% | 85.7% | 50.0% | 50.0% | 33.3% | 66.7% | 52.4% | +9.5% | 100.0% |
+| `gemini-3.5-flash-lite` | 61.9% | 85.7% | 50.0% | 50.0% | 33.3% | 66.7% | N/A | N/A | 100.0% |
 
 ## 2. Per-Task-Type Breakdown
 

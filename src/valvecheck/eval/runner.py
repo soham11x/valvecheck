@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import threading
 import time
+import urllib.parse
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,9 +48,291 @@ def _file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+_STATUS_RE = re.compile(
+    r"(?:error\s*code[:\s]+|status(?:_code)?[:\s=]+|['\"]code['\"]:\s*|http[/\s]+|ClientError:\s*|^\s*)(400|401|402|403|404|405|408|422|429|500|502|503|504|529)\b",
+    re.IGNORECASE,
+)
+
+
+def _iter_exc_chain(exc: BaseException) -> list[BaseException]:
+    chain: list[BaseException] = []
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        chain.append(cur)
+        cur = cur.__cause__ or cur.__context__
+    return chain
+
+
+def _extract_http_status(exc: BaseException) -> int | None:
+    for item in _iter_exc_chain(exc):
+        for attr in ("status_code", "code"):
+            val = getattr(item, attr, None)
+            if isinstance(val, int) and 100 <= val <= 599:
+                return val
+        resp = getattr(item, "response", None)
+        if resp is not None:
+            sc = getattr(resp, "status_code", None)
+            if isinstance(sc, int) and 100 <= sc <= 599:
+                return sc
+    msg = " ".join(str(item) for item in _iter_exc_chain(exc))
+    m = _STATUS_RE.search(msg)
+    if m:
+        return int(m.group(1))
+    return None
+
+
+class EvaluationAbortedError(RuntimeError):
+    """Structured fatal error raised when evaluation must stop immediately."""
+
+    def __init__(
+        self,
+        *,
+        code: str,
+        title: str,
+        message: str,
+        user_action: str,
+        provider: str,
+        model_id: str,
+        task_id: str | None = None,
+        http_status: int | None = None,
+        retryable: bool = False,
+        attempts: int = 1,
+        raw_error: str = "",
+    ) -> None:
+        self.code = code
+        self.title = title
+        self.detail = message
+        self.user_action = user_action
+        self.provider = provider
+        self.model_id = model_id
+        self.task_id = task_id
+        self.http_status = http_status
+        self.retryable = retryable
+        self.attempts = attempts
+        self.raw_error = raw_error or message
+        super().__init__(f"{title}: {message} {user_action}".strip())
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "code": self.code,
+            "title": self.title,
+            "message": self.detail,
+            "user_action": self.user_action,
+            "provider": self.provider,
+            "model_id": self.model_id,
+            "task_id": self.task_id,
+            "http_status": self.http_status,
+            "retryable": self.retryable,
+            "attempts": self.attempts,
+            "raw_error": self.raw_error,
+        }
+
+
+def classify_provider_error(
+    exc: BaseException,
+    *,
+    provider: str = "",
+    model_id: str = "",
+    base_url: str | None = None,
+) -> dict[str, Any]:
+    """Classify a provider exception into a structured, actionable error dict."""
+    chain = _iter_exc_chain(exc)
+    cls_names = {type(item).__name__ for item in chain}
+    combined_raw = " | ".join(f"{type(item).__name__}: {item}" for item in chain if str(item))
+    if not combined_raw:
+        combined_raw = type(exc).__name__
+    msg = combined_raw.lower()
+    status = _extract_http_status(exc)
+
+    # 1. Authentication / API key / Permission errors -> FATAL (0 retries)
+    auth_tokens = (
+        "api_key_invalid",
+        "api key not valid",
+        "invalid api key",
+        "invalid_api_key",
+        "incorrect api key",
+        "invalid x-api-key",
+        "authentication failed",
+        "authenticationerror",
+        "unauthorized",
+        "permission denied",
+        "permission_denied",
+        "forbidden",
+        "no auth credentials",
+        "invalid auth",
+        "invalid token",
+        "user not found",
+        "missing api key",
+        "is not set",
+    )
+    if (
+        status in (401, 403)
+        or bool(cls_names & {"AuthenticationError", "PermissionDeniedError", "EnvironmentError"})
+        or any(tok in msg for tok in auth_tokens)
+    ):
+        return {
+            "code": "AUTH_ERROR",
+            "http_status": status,
+            "retryable": False,
+            "title": "Invalid API Key or Unauthorized",
+            "message": f"Provider '{provider}' rejected credentials for '{model_id}'"
+            + (f" (HTTP {status})" if status else "")
+            + ".",
+            "user_action": "Open Evaluate → Edit Model, verify your API key and account permissions, then restart the evaluation.",
+            "raw_error": combined_raw,
+        }
+
+    # 2. Billing / Hard Quota Exhausted -> FATAL (0 retries)
+    billing_tokens = (
+        "insufficient_quota",
+        "insufficient credits",
+        "more credits",
+        "payment required",
+        "billing hard limit",
+        "account is not active",
+        "exceeded your current quota",
+        "credit balance is too low",
+    )
+    if status == 402 or any(tok in msg for tok in billing_tokens):
+        return {
+            "code": "BILLING_OR_QUOTA_ERROR",
+            "http_status": status,
+            "retryable": False,
+            "title": "Insufficient Credits or Quota Exhausted",
+            "message": f"Provider '{provider}' blocked requests for '{model_id}' due to billing or hard quota limits"
+            + (f" (HTTP {status})" if status else "")
+            + ".",
+            "user_action": "Check your provider billing/credits or switch models, then restart the evaluation.",
+            "raw_error": combined_raw,
+        }
+
+    # 3. Wrong or Deprecated Model -> FATAL (0 retries)
+    model_tokens = (
+        "model_not_found",
+        "not found for api version",
+        "not supported for generatecontent",
+        "is not a valid model",
+        "invalid model",
+        "unknown model",
+        "no endpoints found",
+        "model does not exist",
+        "does not exist or you do not have access",
+        "has been deprecated",
+        "is deprecated",
+        "decommissioned",
+        "model has been retired",
+        "no longer available",
+        "no longer supported",
+    )
+    if any(tok in msg for tok in model_tokens) or (
+        (status == 404 or "NotFoundError" in cls_names)
+        and any(tok in msg for tok in ("model", "models/", "generatecontent", "endpoint"))
+    ):
+        return {
+            "code": "MODEL_NOT_FOUND",
+            "http_status": status,
+            "retryable": False,
+            "title": "Model Not Found or Deprecated",
+            "message": f"Model '{model_id}' is unavailable, misspelled, or deprecated on provider '{provider}'"
+            + (f" (HTTP {status})" if status else "")
+            + ".",
+            "user_action": "Open Evaluate → Edit Model, enter a valid active Model ID for this provider, and restart the evaluation.",
+            "raw_error": combined_raw,
+        }
+
+    # 4. Wrong Base URL / Unreachable Endpoint -> FATAL (0 retries)
+    url_tokens = (
+        "connection error",
+        "connection refused",
+        "failed to establish a new connection",
+        "getaddrinfo",
+        "name or service not known",
+        "nodename nor servname",
+        "unsupported protocol",
+        "invalid url",
+        "no host supplied",
+        "certificate verify failed",
+        "cannot post",
+        "<!doctype",
+        "<html",
+        "expecting value: line 1 column 1",
+        "method not allowed",
+    )
+    if (
+        status in (404, 405)
+        or bool(cls_names & {"APIConnectionError", "ConnectError", "ConnectionError", "InvalidURL", "UnsupportedProtocol", "NotFoundError"})
+        or any(tok in msg for tok in url_tokens)
+    ):
+        url_hint = f" ({base_url})" if base_url else ""
+        return {
+            "code": "BASE_URL_ERROR",
+            "http_status": status,
+            "retryable": False,
+            "title": "Invalid Base URL or Server Unreachable",
+            "message": f"Could not reach a valid API endpoint for '{provider}'{url_hint}"
+            + (f" (HTTP {status})" if status else "")
+            + ".",
+            "user_action": "Verify the Base URL (and ensure a local server is running if using Local), then restart the evaluation.",
+            "raw_error": combined_raw,
+        }
+
+    # 5. Deterministic Bad Request / Unsupported Vision / Invalid Parameters -> FATAL (0 retries)
+    if status in (400, 422) or "BadRequestError" in cls_names or "UnprocessableEntityError" in cls_names:
+        vision_unsupported = any(
+            tok in msg for tok in ("image", "vision", "multimodal", "media type")
+        )
+        return {
+            "code": "BAD_REQUEST_ERROR",
+            "http_status": status,
+            "retryable": False,
+            "title": "Model Does Not Support Image Input" if vision_unsupported else "Invalid Request Rejected by Provider",
+            "message": f"Provider '{provider}' rejected the request for '{model_id}'"
+            + (f" (HTTP {status})" if status else "")
+            + ".",
+            "user_action": (
+                "Choose a vision-capable (multimodal) model and restart the evaluation."
+                if vision_unsupported
+                else "Check your Model ID, Max Tokens, Temperature, and provider settings, then restart the evaluation."
+            ),
+            "raw_error": combined_raw,
+        }
+
+    # 6. Transient / Retryable Errors (429 rate limit, 5xx, timeouts, network blips)
+    return {
+        "code": "PROVIDER_ERROR",
+        "http_status": status,
+        "retryable": True,
+        "title": f"Provider Error (HTTP {status})" if status else "Provider Request Failed",
+        "message": f"Request failed on '{model_id}' ({provider})"
+        + (f" with HTTP {status}" if status else "")
+        + ".",
+        "user_action": "Wait a moment or lower RPM Limit, then restart the evaluation (already completed tasks are cached).",
+        "raw_error": combined_raw,
+    }
+
+
 def _is_retryable_error(exc: Exception) -> bool:
-    msg = str(exc).lower()
-    return any(tok in msg for tok in ("429", "503", "rate limit", "resource exhausted", "temporarily unavailable"))
+    return bool(classify_provider_error(exc)["retryable"])
+
+
+def _validate_base_url(base_url: str | None, *, provider: str, model_id: str) -> None:
+    if not base_url:
+        return
+    parsed = urllib.parse.urlsplit(base_url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise EvaluationAbortedError(
+            code="BASE_URL_ERROR",
+            title="Invalid Base URL",
+            message=f"Base URL '{base_url}' for '{model_id}' must start with http:// or https:// and include a valid host.",
+            user_action="Open Evaluate → Edit Model, fix the Base URL, and restart the evaluation.",
+            provider=provider,
+            model_id=model_id,
+            retryable=False,
+            attempts=0,
+            raw_error=f"Invalid base_url: {base_url}",
+        )
 
 
 class EvalRunner:
@@ -75,9 +360,27 @@ class EvalRunner:
         max_retries: int = 4,
         on_retry: Callable[[int, int, float, Exception], None] | None = None,
         on_reasoning_chunk: Callable[[str], None] | None = None,
+        *,
+        provider_name: str = "",
+        base_url: str | None = None,
+        task_id: str | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
         delay = 2.0
         for attempt in range(max_retries + 1):
+            if cancel_event is not None and cancel_event.is_set():
+                raise EvaluationAbortedError(
+                    code="USER_CANCELLED",
+                    title="Evaluation Stopped by User",
+                    message=f"Evaluation was stopped by user before task '{task_id or ''}' completed.",
+                    user_action="Click Review & Restart Evaluation when you are ready to run again (any completed tasks remain cached).",
+                    provider=provider_name,
+                    model_id=provider.model_id,
+                    task_id=task_id,
+                    retryable=False,
+                    attempts=attempt,
+                    raw_error="Stopped by user request.",
+                )
             try:
                 if getattr(provider, "supports_reasoning_stream", False):
                     return provider.generate(
@@ -96,11 +399,71 @@ class EvalRunner:
                     max_output_tokens=max_output_tokens,
                 )
             except Exception as exc:
+                info = classify_provider_error(
+                    exc,
+                    provider=provider_name,
+                    model_id=provider.model_id,
+                    base_url=base_url,
+                )
+                if not info["retryable"]:
+                    raise EvaluationAbortedError(
+                        code=info["code"],
+                        title=info["title"],
+                        message=info["message"],
+                        user_action=info["user_action"],
+                        provider=provider_name,
+                        model_id=provider.model_id,
+                        task_id=task_id,
+                        http_status=info["http_status"],
+                        retryable=False,
+                        attempts=attempt + 1,
+                        raw_error=info["raw_error"],
+                    ) from exc
                 if attempt >= max_retries:
-                    raise
+                    raise EvaluationAbortedError(
+                        code="RETRIES_EXHAUSTED" if max_retries > 0 else info["code"],
+                        title=(
+                            f"Stopped After {max_retries} Retries Failed"
+                            + (f" (HTTP {info['http_status']})" if info["http_status"] else "")
+                            if max_retries > 0
+                            else info["title"]
+                        ),
+                        message=(
+                            f"Task '{task_id}' failed on '{provider.model_id}' ({provider_name}) after "
+                            f"{attempt + 1} attempt(s)."
+                            if task_id
+                            else info["message"]
+                        ),
+                        user_action=(
+                            "Please check provider status, rate limits, or credentials and restart the evaluation "
+                            "(any already completed tasks remain cached)."
+                        ),
+                        provider=provider_name,
+                        model_id=provider.model_id,
+                        task_id=task_id,
+                        http_status=info["http_status"],
+                        retryable=True,
+                        attempts=attempt + 1,
+                        raw_error=info["raw_error"],
+                    ) from exc
                 if on_retry is not None:
                     on_retry(attempt + 1, max_retries, delay, exc)
-                self._sleep(delay)
+                if cancel_event is not None:
+                    if cancel_event.wait(delay):
+                        raise EvaluationAbortedError(
+                            code="USER_CANCELLED",
+                            title="Evaluation Stopped by User",
+                            message=f"Evaluation was stopped by user during retry wait on task '{task_id or ''}'.",
+                            user_action="Click Review & Restart Evaluation when you are ready to run again (any completed tasks remain cached).",
+                            provider=provider_name,
+                            model_id=provider.model_id,
+                            task_id=task_id,
+                            retryable=False,
+                            attempts=attempt + 1,
+                            raw_error="Stopped by user request.",
+                        )
+                else:
+                    self._sleep(delay)
                 delay *= 2.0
         raise RuntimeError("Unreachable backoff exit")
 
@@ -116,6 +479,7 @@ class EvalRunner:
         max_output_tokens: int = 32768,
         retry: bool = True,
         progress_callback: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> list[EvalResult]:
         manifest_paths = (
             [Path(manifest_path)]
@@ -143,6 +507,11 @@ class EvalRunner:
 
         active_models = [m for m in models if m.get("enabled", True)]
         for model_cfg in active_models:
+            _validate_base_url(
+                model_cfg.get("base_url"),
+                provider=str(model_cfg.get("provider", "")),
+                model_id=str(model_cfg.get("model_id", "")),
+            )
             provider_name = model_cfg["provider"]
             model_id = model_cfg["model_id"]
             modes = ["multimodal", "text_only"] if include_blind_baseline else ["multimodal"]
@@ -202,13 +571,114 @@ class EvalRunner:
         skipped_count = 0
         last_call_ts: float | None = None
         max_retries = 4 if retry else 0
-
         total_plan = len(plan)
+
+        # If a real provider has all tasks cached and max_calls != 0, run lightweight credential check
+        # so invalid API keys or wrong/deprecated models are still caught immediately.
+        if (
+            self._provider_factory is create_provider
+            and (max_calls is None or max_calls > 0)
+            and total_plan > 0
+        ):
+            for model_cfg in active_models:
+                m_uncached = sum(
+                    1
+                    for mc, _, _, _, _, ck in plan
+                    if mc is model_cfg and self.cache.get(ck) is None
+                )
+                if m_uncached > 0:
+                    continue
+                p_name = model_cfg["provider"]
+                m_id = model_cfg["model_id"]
+                b_url = model_cfg.get("base_url")
+                pkey = (p_name, m_id, b_url)
+                try:
+                    if pkey not in providers:
+                        providers[pkey] = create_provider(
+                            p_name,
+                            m_id,
+                            base_url=b_url,
+                            api_key=model_cfg.get("api_key"),
+                            env_var=model_cfg.get("api_key_env"),
+                        )
+                    providers[pkey].verify_credentials()
+                except Exception as exc:
+                    info = classify_provider_error(
+                        exc,
+                        provider=p_name,
+                        model_id=m_id,
+                        base_url=b_url,
+                    )
+                    if not info["retryable"]:
+                        abort_exc = EvaluationAbortedError(
+                            code=info["code"],
+                            title=info["title"],
+                            message=info["message"],
+                            user_action=info["user_action"],
+                            provider=p_name,
+                            model_id=m_id,
+                            http_status=info["http_status"],
+                            retryable=False,
+                            attempts=1,
+                            raw_error=info["raw_error"],
+                        )
+                        self.last_run_summary = {
+                            "total_planned": total_plan,
+                            "completed": 0,
+                            "skipped": 0,
+                            "live_calls": 0,
+                            "aborted": True,
+                            "error": abort_exc.to_dict(),
+                        }
+                        if progress_callback is not None:
+                            progress_callback(
+                                {
+                                    "stage": "eval_aborted",
+                                    "idx": 0,
+                                    "total": total_plan,
+                                    **abort_exc.to_dict(),
+                                }
+                            )
+                        raise abort_exc from exc
+
         for idx, (model_cfg, mode, task, img_path, user_prompt, cache_key) in enumerate(
             plan, start=1
         ):
             provider_name = model_cfg["provider"]
             model_id = model_cfg["model_id"]
+
+            if cancel_event is not None and cancel_event.is_set():
+                abort_exc = EvaluationAbortedError(
+                    code="USER_CANCELLED",
+                    title="Evaluation Stopped by User",
+                    message=f"Stopped at step {idx}/{total_plan} ({len(results_with_tasks)} task(s) completed before stopping).",
+                    user_action="Click Review & Restart Evaluation when you are ready to run again (any completed tasks remain cached).",
+                    provider=provider_name,
+                    model_id=model_id,
+                    task_id=task.task_id,
+                    retryable=False,
+                    attempts=0,
+                    raw_error="Stopped by user request.",
+                )
+                self.last_run_summary = {
+                    "total_planned": total_plan,
+                    "completed": len(results_with_tasks),
+                    "skipped": skipped_count,
+                    "live_calls": live_calls,
+                    "aborted": True,
+                    "error": abort_exc.to_dict(),
+                }
+                if progress_callback is not None:
+                    progress_callback(
+                        {
+                            "stage": "eval_aborted",
+                            "idx": idx,
+                            "total": total_plan,
+                            "mode": mode,
+                            **abort_exc.to_dict(),
+                        }
+                    )
+                raise abort_exc
 
             if progress_callback is not None:
                 progress_callback(
@@ -258,21 +728,108 @@ class EvalRunner:
                     continue
                 pkey = (provider_name, model_id, model_cfg.get("base_url"))
                 if pkey not in providers:
-                    if self._provider_factory is create_provider:
-                        providers[pkey] = create_provider(
-                            provider_name,
-                            model_id,
+                    try:
+                        if self._provider_factory is create_provider:
+                            providers[pkey] = create_provider(
+                                provider_name,
+                                model_id,
+                                base_url=model_cfg.get("base_url"),
+                                api_key=model_cfg.get("api_key"),
+                                env_var=model_cfg.get("api_key_env"),
+                            )
+                        else:
+                            providers[pkey] = self._provider_factory(provider_name, model_id)
+                    except Exception as exc:
+                        info = classify_provider_error(
+                            exc,
+                            provider=provider_name,
+                            model_id=model_id,
                             base_url=model_cfg.get("base_url"),
-                            api_key=model_cfg.get("api_key"),
-                            env_var=model_cfg.get("api_key_env"),
                         )
-                    else:
-                        providers[pkey] = self._provider_factory(provider_name, model_id)
+                        abort_exc = EvaluationAbortedError(
+                            code=info["code"],
+                            title=info["title"],
+                            message=info["message"],
+                            user_action=info["user_action"],
+                            provider=provider_name,
+                            model_id=model_id,
+                            task_id=task.task_id,
+                            http_status=info["http_status"],
+                            retryable=False,
+                            attempts=0,
+                            raw_error=info["raw_error"],
+                        )
+                        self.cache.log_request(
+                            cache_key=cache_key,
+                            provider=provider_name,
+                            model_id=model_id,
+                            task_id=task.task_id,
+                            prompt_mode=mode,
+                            source="error",
+                            request_payload=request_payload,
+                            response_payload=abort_exc.to_dict(),
+                        )
+                        self.last_run_summary = {
+                            "total_planned": total_plan,
+                            "completed": len(results_with_tasks),
+                            "skipped": skipped_count,
+                            "live_calls": live_calls,
+                            "aborted": True,
+                            "error": abort_exc.to_dict(),
+                        }
+                        if progress_callback is not None:
+                            progress_callback(
+                                {
+                                    "stage": "eval_aborted",
+                                    "idx": idx,
+                                    "total": total_plan,
+                                    "mode": mode,
+                                    **abort_exc.to_dict(),
+                                }
+                            )
+                        raise abort_exc from exc
 
                 if min_interval > 0 and last_call_ts is not None:
                     elapsed = time.monotonic() - last_call_ts
                     if elapsed < min_interval:
-                        self._sleep(min_interval - elapsed)
+                        wait_s = min_interval - elapsed
+                        if cancel_event is not None:
+                            cancel_event.wait(wait_s)
+                        else:
+                            self._sleep(wait_s)
+
+                if cancel_event is not None and cancel_event.is_set():
+                    abort_exc = EvaluationAbortedError(
+                        code="USER_CANCELLED",
+                        title="Evaluation Stopped by User",
+                        message=f"Stopped at step {idx}/{total_plan} ({len(results_with_tasks)} task(s) completed before stopping).",
+                        user_action="Click Review & Restart Evaluation when you are ready to run again (any completed tasks remain cached).",
+                        provider=provider_name,
+                        model_id=model_id,
+                        task_id=task.task_id,
+                        retryable=False,
+                        attempts=0,
+                        raw_error="Stopped by user request.",
+                    )
+                    self.last_run_summary = {
+                        "total_planned": total_plan,
+                        "completed": len(results_with_tasks),
+                        "skipped": skipped_count,
+                        "live_calls": live_calls,
+                        "aborted": True,
+                        "error": abort_exc.to_dict(),
+                    }
+                    if progress_callback is not None:
+                        progress_callback(
+                            {
+                                "stage": "eval_aborted",
+                                "idx": idx,
+                                "total": total_plan,
+                                "mode": mode,
+                                **abort_exc.to_dict(),
+                            }
+                        )
+                    raise abort_exc
 
                 def _on_retry(attempt_num: int, total_retries: int, wait_s: float, exc: Exception) -> None:
                     err_str = f"{type(exc).__name__}: {exc}"
@@ -322,10 +879,12 @@ class EvalRunner:
                         max_retries=max_retries,
                         on_retry=_on_retry,
                         on_reasoning_chunk=_on_reasoning,
+                        provider_name=provider_name,
+                        base_url=model_cfg.get("base_url"),
+                        task_id=task.task_id,
+                        cancel_event=cancel_event,
                     )
-                except Exception as exc:
-                    skipped_count += 1
-                    err_str = f"{type(exc).__name__}: {exc}"
+                except EvaluationAbortedError as abort_exc:
                     self.cache.log_request(
                         cache_key=cache_key,
                         provider=provider_name,
@@ -334,26 +893,32 @@ class EvalRunner:
                         prompt_mode=mode,
                         source="error",
                         request_payload=request_payload,
-                        response_payload={"error": err_str},
+                        response_payload=abort_exc.to_dict(),
                     )
+                    self.last_run_summary = {
+                        "total_planned": total_plan,
+                        "completed": len(results_with_tasks),
+                        "skipped": skipped_count,
+                        "live_calls": live_calls,
+                        "aborted": True,
+                        "error": abort_exc.to_dict(),
+                    }
                     if progress_callback is not None:
                         progress_callback(
                             {
-                                "stage": "item_skipped",
+                                "stage": "eval_aborted",
                                 "idx": idx,
                                 "total": total_plan,
-                                "model_id": model_id,
                                 "mode": mode,
-                                "task_id": task.task_id,
-                                "error": err_str,
+                                **abort_exc.to_dict(),
                             }
                         )
                     else:
                         print(
-                            f"[{idx}/{total_plan}] SKIPPED {model_id} ({mode}) {task.task_id} — {err_str}",
+                            f"[{idx}/{total_plan}] ABORTED {model_id} ({mode}) {task.task_id} — {abort_exc}",
                             flush=True,
                         )
-                    continue
+                    raise
 
                 last_call_ts = time.monotonic()
                 live_calls += 1

@@ -1,6 +1,7 @@
 (() => {
   const MODELS_STORAGE_KEY = 'valvecheck_models_v1';
   const KEYS_SESSION_KEY = 'valvecheck_session_keys_v1';
+  const KEY_ENC_SECRET_SESSION_KEY = 'valvecheck_session_kek_v1';
   const COLOR_SCHEME_KEY = 'color-scheme';
   const GUIDE_SEEN_KEY = 'valvecheck_guide_seen_v1';
 
@@ -68,6 +69,7 @@
     models: [],
     sessionKeys: {},
     activeStream: null,
+    activeEvalJobId: null,
     runStatusBusy: false,
     evalRunning: false,
     guideSlide: 0,
@@ -93,6 +95,110 @@
     return `<span class="info-tip" tabindex="0" data-tip="${esc(text)}">i</span>`;
   }
 
+  // --- Lightweight Per-Session API Key Encryption (Web Crypto AES-GCM 128-bit) ---
+  const _enc = new TextEncoder();
+  const _dec = new TextDecoder();
+  let _cachedCryptoKey = null;
+
+  function _bytesToB64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function _b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function _getSessionKeyBytes() {
+    try {
+      const existing = sessionStorage.getItem(KEY_ENC_SECRET_SESSION_KEY);
+      if (existing) {
+        const bytes = _b64ToBytes(existing);
+        if (bytes.length === 16) return bytes;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    const raw = new Uint8Array(16);
+    if (window.crypto?.getRandomValues) {
+      window.crypto.getRandomValues(raw);
+    } else {
+      for (let i = 0; i < raw.length; i++) raw[i] = Math.floor(Math.random() * 256);
+    }
+    try {
+      sessionStorage.setItem(KEY_ENC_SECRET_SESSION_KEY, _bytesToB64(raw));
+    } catch {
+      // Ignore storage errors
+    }
+    return raw;
+  }
+
+  async function _getAesKey() {
+    if (_cachedCryptoKey) return _cachedCryptoKey;
+    const raw = _getSessionKeyBytes();
+    _cachedCryptoKey = await window.crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+    return _cachedCryptoKey;
+  }
+
+  function _xorWithMask(data, keyBytes, ivBytes) {
+    const out = new Uint8Array(data.length);
+    for (let i = 0; i < data.length; i++) {
+      out[i] = data[i] ^ keyBytes[i % keyBytes.length] ^ ivBytes[i % ivBytes.length];
+    }
+    return out;
+  }
+
+  async function encryptApiKey(plaintext) {
+    const clean = (plaintext || '').trim();
+    if (!clean) return null;
+    const iv = new Uint8Array(12);
+    if (window.crypto?.getRandomValues) {
+      window.crypto.getRandomValues(iv);
+    } else {
+      for (let i = 0; i < iv.length; i++) iv[i] = Math.floor(Math.random() * 256);
+    }
+    const data = _enc.encode(clean);
+    if (window.crypto?.subtle) {
+      const key = await _getAesKey();
+      const ctBuf = await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data);
+      return { v: 1, alg: 'AES-GCM', iv: _bytesToB64(iv), ct: _bytesToB64(new Uint8Array(ctBuf)) };
+    }
+    const masked = _xorWithMask(data, _getSessionKeyBytes(), iv);
+    return { v: 1, alg: 'XOR-B64', iv: _bytesToB64(iv), ct: _bytesToB64(masked) };
+  }
+
+  async function decryptApiKey(entry) {
+    if (!entry) return '';
+    if (typeof entry === 'string') return entry.trim();
+    if (typeof entry !== 'object' || !entry.ct || !entry.iv) return '';
+    try {
+      const iv = _b64ToBytes(entry.iv);
+      const ct = _b64ToBytes(entry.ct);
+      if (entry.alg === 'AES-GCM' && window.crypto?.subtle) {
+        const key = await _getAesKey();
+        const ptBuf = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+        return _dec.decode(ptBuf).trim();
+      }
+      if (entry.alg === 'XOR-B64') {
+        const pt = _xorWithMask(ct, _getSessionKeyBytes(), iv);
+        return _dec.decode(pt).trim();
+      }
+    } catch {
+      return '';
+    }
+    return '';
+  }
+
+  function hasStoredApiKey(entry) {
+    if (!entry) return false;
+    if (typeof entry === 'string') return Boolean(entry.trim());
+    return Boolean(typeof entry === 'object' && entry.ct && entry.iv);
+  }
+
   function loadSavedModels() {
     try {
       const raw = localStorage.getItem(MODELS_STORAGE_KEY);
@@ -108,6 +214,17 @@
     } catch {
       state.sessionKeys = {};
     }
+    // Transparently upgrade any legacy plaintext keys in sessionStorage to encrypted envelopes
+    const legacyIds = Object.keys(state.sessionKeys).filter((k) => typeof state.sessionKeys[k] === 'string');
+    if (legacyIds.length) {
+      Promise.all(
+        legacyIds.map(async (k) => {
+          const enc = await encryptApiKey(state.sessionKeys[k]);
+          if (enc) state.sessionKeys[k] = enc;
+          else delete state.sessionKeys[k];
+        })
+      ).then(() => persistModels());
+    }
   }
 
   function persistModels() {
@@ -116,7 +233,7 @@
   }
 
   function modelKeyStatus(m) {
-    const hasSession = Boolean((state.sessionKeys[m.id] || '').trim());
+    const hasSession = hasStoredApiKey(state.sessionKeys[m.id]);
     if (m.provider === 'local') {
       return { ok: true, label: 'Local', cls: 'bg-slate-100 text-slate-600' };
     }
@@ -252,31 +369,14 @@
     if (!dlg.open) dlg.showModal();
   }
 
-  // --- Custom Reload Warning Dialog ---
-  function openReloadWarning(mode = 'confirm') {
+  // --- Custom Reload Warning Dialog (only shown while a job is running) ---
+  function isProcessOngoing() {
+    return Boolean(state.evalRunning || state.runStatusBusy || state.activeStream);
+  }
+
+  function openReloadWarning() {
     const dlg = $('reload-warning-dialog');
-    const title = $('reload-warning-title');
-    const msg = $('reload-warning-msg');
-    const sub = $('reload-warning-sub');
-    const confirmBtn = $('reload-confirm-btn');
     const stayBtn = $('reload-stay-btn');
-
-    if (mode === 'reloaded') {
-      title.textContent = 'Page was reloaded';
-      msg.textContent =
-        'Reloading cleared your session API keys, any in-progress generation or evaluation stream, and unsaved session state.';
-      sub.textContent = 'Re-enter your API keys under Evaluate before running a new evaluation.';
-      confirmBtn.classList.add('hidden');
-      stayBtn.textContent = 'Got it';
-    } else {
-      title.textContent = 'Reloading will lose your session';
-      msg.textContent =
-        'Reloading this page will clear all in-progress work, session API keys, and any unsaved dataset or evaluation state.';
-      sub.textContent = 'If a generation or evaluation is currently running, stay on this page until it completes.';
-      confirmBtn.classList.remove('hidden');
-      stayBtn.textContent = 'Stay on Page';
-    }
-
     if (!dlg.open) dlg.showModal();
     stayBtn.focus();
   }
@@ -304,10 +404,10 @@
     }
   }
 
-  function openModelDialog(editId = null) {
+  async function openModelDialog(editId = null) {
     const form = $('model-form');
     form.reset();
-    $('model-api-key').type = 'password';
+    $('model-api-key').classList.add('secret-mask');
     if (editId) {
       const m = state.models.find((x) => x.id === editId);
       if (!m) return;
@@ -317,7 +417,7 @@
       $('model-id-input').value = m.model_id;
       $('model-base-url').value = m.base_url || '';
       $('model-label-input').value = m.label && m.label !== m.model_id ? m.label : '';
-      $('model-api-key').value = state.sessionKeys[m.id] || '';
+      $('model-api-key').value = await decryptApiKey(state.sessionKeys[m.id]);
       updateModelDialogFields(true);
     } else {
       $('model-dialog-title').textContent = 'Add Model';
@@ -328,7 +428,7 @@
     $('model-dialog').showModal();
   }
 
-  function handleSaveModel(e) {
+  async function handleSaveModel(e) {
     e.preventDefault();
     const editId = $('model-edit-id').value.trim();
     const provider = $('model-provider').value;
@@ -338,18 +438,19 @@
     const base_url = meta.needsBaseUrl ? $('model-base-url').value.trim() || meta.defaultBaseUrl : '';
     const label = $('model-label-input').value.trim() || model_id;
     const apiKey = $('model-api-key').value.trim();
+    const encryptedKey = apiKey ? await encryptApiKey(apiKey) : null;
 
     if (editId) {
       const idx = state.models.findIndex((m) => m.id === editId);
       if (idx !== -1) {
         state.models[idx] = { ...state.models[idx], provider, model_id, base_url, label };
-        if (apiKey) state.sessionKeys[editId] = apiKey;
+        if (encryptedKey) state.sessionKeys[editId] = encryptedKey;
         else delete state.sessionKeys[editId];
       }
     } else {
       const id = `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       state.models.push({ id, provider, model_id, base_url, label, selected: true });
-      if (apiKey) state.sessionKeys[id] = apiKey;
+      if (encryptedKey) state.sessionKeys[id] = encryptedKey;
     }
 
     persistModels();
@@ -1001,9 +1102,33 @@
         onDone(job);
       }
     };
-    es.onerror = () => {
+    es.onerror = async () => {
       es.close();
       state.activeStream = null;
+      try {
+        const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+        if (res.ok) {
+          const job = await res.json();
+          onUpdate(job);
+          if (job.status !== 'running') {
+            onDone(job);
+            return;
+          }
+        }
+      } catch {
+        // Fall through to connection error
+      }
+      onDone({
+        status: 'failed',
+        error: 'Lost connection to the ValveCheck server while streaming job updates.',
+        error_info: {
+          code: 'STREAM_DISCONNECTED',
+          title: 'Connection Interrupted',
+          message: 'Lost connection to the ValveCheck server while streaming progress.',
+          user_action: 'Make sure the ValveCheck server is running, then restart the evaluation.',
+          raw_error: 'SSE EventSource connection closed unexpectedly.',
+        },
+      });
     };
   }
 
@@ -1029,6 +1154,9 @@
       $('open-generate-btn').disabled = false;
       return;
     }
+
+    state.activeEvalJobId = job.job_id;
+    $('stop-eval-btn').classList.remove('hidden');
 
     watchJob(
       job.job_id,
@@ -1074,6 +1202,9 @@
       return;
     }
 
+    state.activeEvalJobId = job.job_id;
+    $('stop-eval-btn').classList.remove('hidden');
+
     watchJob(
       job.job_id,
       (j) => {
@@ -1101,18 +1232,60 @@
     );
   }
 
+  let lastFailedModelId = null;
+
+  function showEvalError(errorInfo, fallbackError) {
+    const box = $('eval-error-box');
+    const info = errorInfo && typeof errorInfo === 'object' ? errorInfo : {};
+    const title = info.title || 'Evaluation Stopped';
+    const codeParts = [];
+    if (info.code) codeParts.push(info.code);
+    if (info.http_status) codeParts.push(`HTTP ${info.http_status}`);
+    const badgeText = codeParts.join(' · ') || 'ERROR';
+    const message = info.message || fallbackError || 'The evaluation could not be completed.';
+    const action = info.user_action || 'Verify your credentials, Base URL, and Model ID, then restart the evaluation.';
+    const raw = info.raw_error || fallbackError || message;
+
+    $('eval-error-title').textContent = title;
+    $('eval-error-code').textContent = badgeText;
+    $('eval-error-message').textContent = message;
+    $('eval-error-action').textContent = action;
+    $('eval-error-raw').textContent = raw;
+
+    const matchedModel = info.model_id
+      ? state.models.find((m) => m.model_id === info.model_id && (!info.provider || m.provider === info.provider)) ||
+        state.models.find((m) => m.model_id === info.model_id)
+      : state.models.find((m) => m.selected);
+    lastFailedModelId = matchedModel ? matchedModel.id : null;
+    $('eval-fix-model-btn').classList.toggle('hidden', !lastFailedModelId);
+
+    $('eval-progress-bar').classList.remove('bg-signal', 'bg-emerald-600');
+    $('eval-progress-bar').classList.add('bg-rose-500');
+    $('eval-done-cta').classList.add('hidden');
+    box.classList.remove('hidden');
+  }
+
+  function clearEvalError() {
+    $('eval-error-box').classList.add('hidden');
+    $('eval-progress-bar').classList.remove('bg-rose-500', 'bg-emerald-600');
+    $('eval-progress-bar').classList.add('bg-signal');
+    lastFailedModelId = null;
+  }
+
   async function handleStartEvaluation(e) {
     e.preventDefault();
     if (!state.activeRunName) return;
     const selectedModels = state.models.filter((m) => m.selected);
     if (!selectedModels.length) return;
 
-    const payloadModels = selectedModels.map((m) => ({
-      provider: m.provider,
-      model_id: m.model_id,
-      base_url: m.base_url || null,
-      api_key: (state.sessionKeys[m.id] || '').trim() || null,
-    }));
+    const payloadModels = await Promise.all(
+      selectedModels.map(async (m) => ({
+        provider: m.provider,
+        model_id: m.model_id,
+        base_url: m.base_url || null,
+        api_key: (await decryptApiKey(state.sessionKeys[m.id])) || null,
+      }))
+    );
 
     const maxRaw = $('plan-max-calls').value.trim();
     const body = {
@@ -1128,26 +1301,66 @@
 
     $('eval-plan-dialog').close();
     state.evalRunning = true;
+    state.activeEvalJobId = null;
     renderModelsList();
+    clearEvalError();
     $('eval-status').classList.remove('hidden');
     $('eval-done-cta').classList.add('hidden');
+    $('stop-eval-btn').classList.add('hidden');
+    $('stop-eval-btn').disabled = false;
+    $('stop-eval-btn').querySelector('span').textContent = 'Stop Evaluation';
     $('eval-log').innerHTML = '';
     $('eval-status-msg').textContent = `Starting evaluation across ${selectedModels.length} model(s) on ${state.activeRunName}...`;
     $('eval-thinking-badge').textContent = '';
     $('eval-progress-bar').style.width = '5%';
 
-    const res = await fetch('/api/jobs/evaluate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const job = await res.json();
-    if (!res.ok) {
-      $('eval-status-msg').textContent = job.error || 'Failed to start evaluation';
+    let res;
+    let job;
+    try {
+      res = await fetch('/api/jobs/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      job = await res.json();
+    } catch (err) {
+      const msg = err?.message || 'Could not reach the ValveCheck server.';
+      $('eval-status-msg').textContent = 'Evaluation stopped: server unreachable';
+      showEvalError(
+        {
+          code: 'SERVER_UNREACHABLE',
+          title: 'Could Not Reach ValveCheck Server',
+          message: msg,
+          user_action: 'Check that the ValveCheck server is running and restart the evaluation.',
+          raw_error: String(err),
+        },
+        msg
+      );
       state.evalRunning = false;
       renderModelsList();
       return;
     }
+    if (!res.ok) {
+      const errMsg = job.error || 'Invalid evaluation configuration';
+      $('eval-status-msg').textContent = `Evaluation stopped: ${errMsg}`;
+      showEvalError(
+        {
+          code: 'INVALID_CONFIG',
+          http_status: res.status,
+          title: 'Invalid Model or Credentials Configuration',
+          message: errMsg,
+          user_action: 'Edit the model configuration (API key, Base URL, or Model ID) and restart the evaluation.',
+          raw_error: errMsg,
+        },
+        errMsg
+      );
+      state.evalRunning = false;
+      renderModelsList();
+      return;
+    }
+
+    state.activeEvalJobId = job.job_id;
+    $('stop-eval-btn').classList.remove('hidden');
 
     watchJob(
       job.job_id,
@@ -1160,9 +1373,16 @@
         $('eval-progress-bar').style.width = `${Math.max(5, Math.round((cur / tot) * 100))}%`;
         const logEl = $('eval-log');
         logEl.innerHTML = (j.events || [])
-          .slice(-15)
+          .slice(-20)
           .map((ev) => {
-            const cls = ev.type === 'error' ? 'text-rose-400' : ev.type === 'success' ? 'text-emerald-400' : 'text-slate-300';
+            const cls =
+              ev.type === 'error'
+                ? 'text-rose-400'
+                : ev.type === 'warn'
+                  ? 'text-amber-300'
+                  : ev.type === 'success'
+                    ? 'text-emerald-400'
+                    : 'text-slate-300';
             return `<div class="${cls}">${esc(ev.message)}</div>`;
           })
           .join('');
@@ -1170,15 +1390,22 @@
       },
       async (j) => {
         state.evalRunning = false;
+        state.activeEvalJobId = null;
+        $('stop-eval-btn').classList.add('hidden');
         $('eval-thinking-badge').textContent = '';
         if (j.status === 'completed') {
           const r = j.result;
-          $('eval-status-msg').textContent = `Completed ${r.completed}/${r.total_planned} across ${(r.models || []).length} model(s) (${r.skipped} skipped) in ${r.elapsed_s}s`;
+          clearEvalError();
+          $('eval-status-msg').textContent = `Completed ${r.completed}/${r.total_planned} across ${(r.models || []).length} model(s) in ${r.elapsed_s}s`;
           $('eval-progress-bar').style.width = '100%';
+          $('eval-progress-bar').classList.remove('bg-signal');
+          $('eval-progress-bar').classList.add('bg-emerald-600');
           $('eval-done-cta').classList.remove('hidden');
           await loadRuns(r.run_name);
         } else {
-          $('eval-status-msg').textContent = j.error || 'Evaluation failed';
+          const title = j.error_info?.title || 'Evaluation stopped';
+          $('eval-status-msg').textContent = `Stopped: ${title}`;
+          showEvalError(j.error_info, j.error);
           renderModelsList();
         }
       }
@@ -1205,8 +1432,7 @@
   $('plan-add-model-btn').addEventListener('click', () => openModelDialog(null));
   $('model-provider').addEventListener('change', () => updateModelDialogFields(false));
   $('toggle-key-btn').addEventListener('click', () => {
-    const inp = $('model-api-key');
-    inp.type = inp.type === 'password' ? 'text' : 'password';
+    $('model-api-key').classList.toggle('secret-mask');
   });
   $('model-form').addEventListener('submit', handleSaveModel);
 
@@ -1262,6 +1488,27 @@
   $('go-viewer-btn').addEventListener('click', () => {
     setView('viewer');
     setSubtab('overview');
+  });
+  $('eval-fix-model-btn').addEventListener('click', () => {
+    if (lastFailedModelId) openModelDialog(lastFailedModelId);
+  });
+  $('eval-restart-btn').addEventListener('click', () => {
+    if (!state.activeRunName) return;
+    renderEvalPlanModal();
+    $('eval-plan-dialog').showModal();
+  });
+  $('stop-eval-btn').addEventListener('click', async () => {
+    const jobId = state.activeEvalJobId;
+    if (!jobId) return;
+    const btn = $('stop-eval-btn');
+    btn.disabled = true;
+    btn.querySelector('span').textContent = 'Stopping...';
+    try {
+      await fetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
+    } catch {
+      btn.disabled = false;
+      btn.querySelector('span').textContent = 'Stop Evaluation';
+    }
   });
   for (const fid of ['filter-model', 'filter-tier', 'filter-type', 'filter-status']) {
     $(fid).addEventListener('change', renderTasks);
@@ -1326,7 +1573,7 @@
     }
   });
 
-  // Custom reload warning dialog & unload protection
+  // Custom reload warning dialog & unload protection (only when a process is ongoing)
   $('reload-stay-btn').addEventListener('click', () => $('reload-warning-dialog').close());
   $('reload-confirm-btn').addEventListener('click', () => {
     state.allowReload = true;
@@ -1334,13 +1581,14 @@
     window.location.reload();
   });
   window.addEventListener('keydown', (e) => {
+    if (!isProcessOngoing()) return;
     const isReloadKey = e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r');
     if (!isReloadKey) return;
     e.preventDefault();
-    openReloadWarning('confirm');
+    openReloadWarning();
   });
   window.addEventListener('beforeunload', (e) => {
-    if (state.allowReload) return;
+    if (state.allowReload || !isProcessOngoing()) return;
     e.preventDefault();
     e.returnValue = '';
   });
@@ -1377,13 +1625,7 @@
   setSubtab('overview');
   loadRuns();
 
-  const navEntries = typeof performance !== 'undefined' && performance.getEntriesByType
-    ? performance.getEntriesByType('navigation')
-    : [];
-  const wasReloaded = navEntries.length > 0 && navEntries[0].type === 'reload';
-  if (wasReloaded) {
-    openReloadWarning('reloaded');
-  } else if (!hasSeenGuide()) {
+  if (!hasSeenGuide()) {
     openGuide(0);
   }
 })();

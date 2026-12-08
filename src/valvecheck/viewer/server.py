@@ -15,7 +15,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from valvecheck.eval import EvalRunner, ResponseCache
+from valvecheck.eval import (
+    EvalRunner,
+    EvaluationAbortedError,
+    ResponseCache,
+    classify_provider_error,
+)
 from valvecheck.generator.pipeline import dataset_run_dir, generate_dataset, resolve_tiers
 from valvecheck.report import ReportGenerator
 from valvecheck.report.metrics import MetricsAggregator
@@ -375,6 +380,8 @@ class JobManager:
         self._lock = threading.Lock()
         self._jobs: dict[str, dict[str, Any]] = {}
         self._conds: dict[str, threading.Condition] = {}
+        self._seqs: dict[str, int] = {}
+        self._cancel_events: dict[str, threading.Event] = {}
 
     def _create_job(self, kind: str, meta: dict[str, Any]) -> str:
         job_id = uuid.uuid4().hex[:10]
@@ -389,11 +396,36 @@ class JobManager:
             "events": [],
             "result": None,
             "error": None,
+            "error_info": None,
         }
         with self._lock:
             self._jobs[job_id] = job
             self._conds[job_id] = threading.Condition(self._lock)
+            self._seqs[job_id] = 0
+            self._cancel_events[job_id] = threading.Event()
         return job_id
+
+    def cancel_job(self, job_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            ev = self._cancel_events.get(job_id)
+            if job is None:
+                return None
+            if job["status"] == "running" and ev is not None:
+                ev.set()
+                job["progress"]["message"] = "Stopping evaluation..."
+                job["events"].append(
+                    {
+                        "ts": datetime.now(timezone.utc).isoformat(),
+                        "type": "warn",
+                        "message": "Stop requested — halting evaluation...",
+                    }
+                )
+                self._seqs[job_id] = self._seqs.get(job_id, 0) + 1
+                cond = self._conds.get(job_id)
+                if cond is not None:
+                    cond.notify_all()
+            return json.loads(json.dumps(job))
 
     def _push_event(
         self,
@@ -404,6 +436,7 @@ class JobManager:
         total: int | None = None,
         thinking_chars: int | None = None,
         event_type: str = "info",
+        append_event: bool = True,
     ) -> None:
         with self._lock:
             job = self._jobs.get(job_id)
@@ -418,15 +451,17 @@ class JobManager:
                 prog["thinking_chars"] = thinking_chars
             if message:
                 prog["message"] = message
-                job["events"].append(
-                    {
-                        "ts": datetime.now(timezone.utc).isoformat(),
-                        "type": event_type,
-                        "message": message,
-                    }
-                )
-                if len(job["events"]) > 80:
-                    job["events"] = job["events"][-80:]
+                if append_event:
+                    job["events"].append(
+                        {
+                            "ts": datetime.now(timezone.utc).isoformat(),
+                            "type": event_type,
+                            "message": message,
+                        }
+                    )
+                    if len(job["events"]) > 80:
+                        job["events"] = job["events"][-80:]
+            self._seqs[job_id] = self._seqs.get(job_id, 0) + 1
             cond = self._conds.get(job_id)
             if cond is not None:
                 cond.notify_all()
@@ -438,6 +473,7 @@ class JobManager:
         status: str,
         result: dict[str, Any] | None = None,
         error: str | None = None,
+        error_info: dict[str, Any] | None = None,
     ) -> None:
         with self._lock:
             job = self._jobs.get(job_id)
@@ -447,12 +483,16 @@ class JobManager:
             job["finished_at"] = datetime.now(timezone.utc).isoformat()
             job["result"] = result
             job["error"] = error
+            job["error_info"] = error_info
             if status == "completed":
                 total = job["progress"].get("total") or 1
                 job["progress"]["current"] = total
                 job["progress"]["message"] = "Completed"
+            elif error_info and error_info.get("title"):
+                job["progress"]["message"] = f"{error_info['title']}: {error_info.get('message', '')}".strip()
             elif error:
                 job["progress"]["message"] = error
+            self._seqs[job_id] = self._seqs.get(job_id, 0) + 1
             cond = self._conds.get(job_id)
             if cond is not None:
                 cond.notify_all()
@@ -479,10 +519,10 @@ class JobManager:
             cond = self._conds.get(job_id)
             if job is None or cond is None:
                 return None, last_seq
-            seq = len(job["events"]) + (1 if job["status"] != "running" else 0) + job["progress"].get("thinking_chars", 0)
+            seq = self._seqs.get(job_id, 0)
             if seq == last_seq and job["status"] == "running":
                 cond.wait(timeout=timeout)
-                seq = len(job["events"]) + (1 if job["status"] != "running" else 0) + job["progress"].get("thinking_chars", 0)
+                seq = self._seqs.get(job_id, 0)
             return json.loads(json.dumps(job)), seq
 
     def start_generate(self, seed: int, tier: str) -> dict[str, Any]:
@@ -639,6 +679,12 @@ class JobManager:
             resolved_base_url = str(m.get("base_url") or "").strip() or _DEFAULT_BASE_URLS[prov]
             if prov in ("openrouter", "openai", "openai_compatible") and not resolved_base_url:
                 raise ValueError(f"Model '{mid}': base_url is required for provider '{prov}'")
+            if resolved_base_url:
+                parsed_url = urllib.parse.urlsplit(resolved_base_url)
+                if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
+                    raise ValueError(
+                        f"Model '{mid}': invalid base_url '{resolved_base_url}' (must start with http:// or https://)"
+                    )
             raw_key = m.get("api_key")
             cleaned_key = raw_key.strip() if isinstance(raw_key, str) else ""
             if prov != "local" and not cleaned_key:
@@ -693,6 +739,7 @@ class JobManager:
                         current=int(ev["idx"]) - 1,
                         total=int(ev["total"]),
                         thinking_chars=0,
+                        append_event=False,
                     )
                 elif st == "item_reasoning":
                     thinking_chars += len(str(ev.get("chunk", "")))
@@ -709,11 +756,20 @@ class JobManager:
                         thinking_chars=0,
                         event_type="success" if ev.get("primary_score", 0) >= 1.0 else "info",
                     )
-                elif st == "item_skipped":
+                elif st == "item_retry":
                     self._push_event(
                         job_id,
-                        f"[{ev['idx']}/{ev['total']}] {ev['model_id']} · Skipped {ev['task_id']} — {ev.get('error')}",
-                        current=int(ev["idx"]),
+                        f"[{ev['idx']}/{ev['total']}] Retry {ev['attempt']}/{ev['max_retries']} in {ev['delay']:.0f}s · {ev['model_id']} · {ev['task_id']} — {ev.get('error')}",
+                        current=int(ev["idx"]) - 1,
+                        total=int(ev["total"]),
+                        thinking_chars=0,
+                        event_type="warn",
+                    )
+                elif st == "eval_aborted":
+                    self._push_event(
+                        job_id,
+                        f"[{ev['idx']}/{ev['total']}] STOPPED · {ev.get('title')}: {ev.get('message')}",
+                        current=int(ev["idx"]) - 1,
                         total=int(ev["total"]),
                         thinking_chars=0,
                         event_type="error",
@@ -735,6 +791,7 @@ class JobManager:
                     max_output_tokens=int(max_output_tokens),
                     retry=retry,
                     progress_callback=_cb,
+                    cancel_event=self._cancel_events.get(job_id),
                 )
 
                 ReportGenerator().generate(
@@ -756,8 +813,21 @@ class JobManager:
                         "elapsed_s": elapsed,
                     },
                 )
+            except EvaluationAbortedError as abort_exc:
+                self._finish_job(
+                    job_id,
+                    status="failed",
+                    error=str(abort_exc),
+                    error_info=abort_exc.to_dict(),
+                )
             except Exception as exc:
-                self._finish_job(job_id, status="failed", error=f"{type(exc).__name__}: {exc}")
+                err_info = classify_provider_error(exc, provider="", model_id=", ".join(model_ids))
+                self._finish_job(
+                    job_id,
+                    status="failed",
+                    error=f"{type(exc).__name__}: {exc}",
+                    error_info=err_info,
+                )
 
         threading.Thread(target=_worker, daemon=True).start()
         return self.get_job(job_id) or {"job_id": job_id}
@@ -874,6 +944,13 @@ def dispatch_post_request(
                 return _json_resp({"error": "run_name is required"}, status=HTTPStatus.BAD_REQUEST)
             job = jobs.start_validate(run_name=run_name)
             return _json_resp(job, status=HTTPStatus.ACCEPTED)
+
+        if path.startswith("/api/jobs/") and path.endswith("/cancel"):
+            job_id = path[len("/api/jobs/"):-len("/cancel")].strip("/")
+            job = jobs.cancel_job(job_id)
+            if job is None:
+                return _json_resp({"error": f"Job not found: {job_id}"}, status=HTTPStatus.NOT_FOUND)
+            return _json_resp(job, status=HTTPStatus.OK)
 
         if path == "/api/jobs/evaluate":
             run_name = str(payload.get("run_name", "")).strip()

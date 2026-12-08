@@ -200,6 +200,12 @@ dialog::backdrop {
   transform: scale(1.01);
 }
 
+/* Mask API key input visually without triggering browser password manager popups */
+.secret-mask {
+  -webkit-text-security: disc;
+  text-security: disc;
+}
+
 /* Lightweight CSS-only "i" info hover tooltip */
 .info-tip {
   position: relative;

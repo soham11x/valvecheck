@@ -6,7 +6,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from valvecheck.eval import DeterministicGrader, EvalRunner, ResponseCache, VLMProvider
+from valvecheck.eval import (
+    DeterministicGrader,
+    EvalRunner,
+    EvaluationAbortedError,
+    ResponseCache,
+    VLMProvider,
+    classify_provider_error,
+)
 from valvecheck.generator import generate_dataset
 from valvecheck.schemas import (
     DifficultyTier,
@@ -294,7 +301,9 @@ def test_eval_runner_include_blind_baseline_false_and_retry_skip(tmp_path: Path)
     assert len(res_nb) == ds_manifest.total_tasks
     assert all(r.prompt_mode == "multimodal" for r in res_nb)
 
-    # 2. retry=True retries up to 4 times on any error, then skips if still failing
+    # 2. retry=True retries transient errors up to 4 times on the failing task, then ABORTS whole run
+    import pytest
+
     flaky_fail = _FlakyProvider("stub-model", fail_times=100)
     events_retry: list[dict[str, Any]] = []
     runner_retry = EvalRunner(
@@ -303,22 +312,25 @@ def test_eval_runner_include_blind_baseline_false_and_retry_skip(tmp_path: Path)
         provider_factory=lambda _p, _m: flaky_fail,
         sleep_fn=lambda _s: None,
     )
-    res_retry = runner_retry.run(
-        manifest_path=manifest_path,
-        output_jsonl=tmp_path / "eval_r.jsonl",
-        models=models,
-        include_blind_baseline=False,
-        max_calls=1,
-        retry=True,
-        progress_callback=events_retry.append,
-    )
-    assert res_retry == []
-    assert flaky_fail.attempts == 15  # 3 tasks * (1 initial + 4 retries)
-    assert sum(1 for e in events_retry if e["stage"] == "item_retry") == 12
-    assert sum(1 for e in events_retry if e["stage"] == "item_skipped") == 3
-    assert runner_retry.last_run_summary["skipped"] == 3
+    eval_r_path = tmp_path / "eval_r.jsonl"
+    with pytest.raises(EvaluationAbortedError) as exc_info_r:
+        runner_retry.run(
+            manifest_path=manifest_path,
+            output_jsonl=eval_r_path,
+            models=models,
+            include_blind_baseline=False,
+            max_calls=1,
+            retry=True,
+            progress_callback=events_retry.append,
+        )
+    assert exc_info_r.value.code == "RETRIES_EXHAUSTED"
+    assert flaky_fail.attempts == 5  # 1 initial + 4 retries on task #1, then stopped!
+    assert sum(1 for e in events_retry if e["stage"] == "item_retry") == 4
+    assert sum(1 for e in events_retry if e["stage"] == "eval_aborted") == 1
+    assert not eval_r_path.exists()
+    assert runner_retry.last_run_summary["aborted"] is True
 
-    # 3. retry=False skips immediately on first error without retrying
+    # 3. retry=False stops immediately on first error without retrying
     # and preserves any existing non-empty eval_results.jsonl
     existing_eval = tmp_path / "eval_nr.jsonl"
     existing_eval.write_text('{"keep": true}\n', encoding="utf-8")
@@ -330,20 +342,101 @@ def test_eval_runner_include_blind_baseline_false_and_retry_skip(tmp_path: Path)
         provider_factory=lambda _p, _m: flaky_noretry,
         sleep_fn=lambda _s: None,
     )
-    res_nr = runner_nr.run(
-        manifest_path=manifest_path,
-        output_jsonl=existing_eval,
-        models=models,
-        include_blind_baseline=False,
-        max_calls=1,
-        retry=False,
-        progress_callback=events_noretry.append,
-    )
-    assert res_nr == []
+    with pytest.raises(EvaluationAbortedError) as exc_info_nr:
+        runner_nr.run(
+            manifest_path=manifest_path,
+            output_jsonl=existing_eval,
+            models=models,
+            include_blind_baseline=False,
+            max_calls=1,
+            retry=False,
+            progress_callback=events_noretry.append,
+        )
+    assert exc_info_nr.value.code == "PROVIDER_ERROR"
     assert existing_eval.read_text(encoding="utf-8") == '{"keep": true}\n'
-    assert flaky_noretry.attempts == 3
+    assert flaky_noretry.attempts == 1  # Stopped immediately on task #1!
     assert sum(1 for e in events_noretry if e["stage"] == "item_retry") == 0
-    assert sum(1 for e in events_noretry if e["stage"] == "item_skipped") == 3
+    assert sum(1 for e in events_noretry if e["stage"] == "eval_aborted") == 1
+
+
+def test_eval_runner_fast_fails_on_bad_key_model_or_base_url(tmp_path: Path) -> None:
+    import pytest
+
+    ds_dir = tmp_path / "dataset"
+    generate_dataset(
+        tiers=["easy"],
+        seed=42,
+        diagrams_per_tier=1,
+        output_dir=ds_dir,
+        task_types=[TaskType.FLOW_REACHABILITY.value],
+        edit_types=[EditType.VALVE_STATE_FLIP.value],
+    )
+    manifest_path = ds_dir / "pid_easy_42" / "manifest.json"
+
+    class _FatalProvider(VLMProvider):
+        def __init__(self, model_id: str, exc: Exception) -> None:
+            super().__init__(model_id)
+            self._exc = exc
+            self.attempts = 0
+
+        def generate(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+            self.attempts += 1
+            raise self._exc
+
+    cases = [
+        ("AUTH_ERROR", RuntimeError("400 INVALID_ARGUMENT: API key not valid. API_KEY_INVALID")),
+        ("AUTH_ERROR", RuntimeError("Error code: 401 - User not found.")),
+        ("MODEL_NOT_FOUND", RuntimeError("404 NOT_FOUND: models/gemini-1.0-pro is not found for API version v1beta")),
+        (
+            "MODEL_NOT_FOUND",
+            RuntimeError(
+                "404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users.', 'status': 'NOT_FOUND'}}"
+            ),
+        ),
+        ("MODEL_NOT_FOUND", RuntimeError("Error code: 404 - No endpoints found for fake/deprecated-model.")),
+        ("BASE_URL_ERROR", ConnectionError("Connection refused (getaddrinfo failed)")),
+        ("BILLING_OR_QUOTA_ERROR", RuntimeError("Error code: 402 - Insufficient credits")),
+    ]
+
+    for idx, (expected_code, err_obj) in enumerate(cases):
+        prov = _FatalProvider("bad-model", err_obj)
+        runner = EvalRunner(
+            cache=ResponseCache(tmp_path / f"cache_fatal_{idx}.sqlite"),
+            rpm=0,
+            provider_factory=lambda _p, _m, _prov=prov: _prov,
+            sleep_fn=lambda _s: None,
+        )
+        out_jsonl = tmp_path / f"out_fatal_{idx}.jsonl"
+        with pytest.raises(EvaluationAbortedError) as exc_info:
+            runner.run(
+                manifest_path=manifest_path,
+                output_jsonl=out_jsonl,
+                models=[{"provider": "gemini", "model_id": "bad-model"}],
+                include_blind_baseline=False,
+                retry=True,
+            )
+        assert exc_info.value.code == expected_code
+        assert prov.attempts == 1  # Fatal error -> 0 retries, immediate stop!
+        assert not out_jsonl.exists()
+
+    # Malformed base_url fails upfront before any API calls
+    runner_url = EvalRunner(
+        cache=ResponseCache(tmp_path / "cache_bad_url.sqlite"),
+        rpm=0,
+        provider_factory=lambda _p, _m: _StubProvider("m"),
+        sleep_fn=lambda _s: None,
+    )
+    with pytest.raises(EvaluationAbortedError) as exc_url:
+        runner_url.run(
+            manifest_path=manifest_path,
+            output_jsonl=tmp_path / "out_bad_url.jsonl",
+            models=[{"provider": "openai_compatible", "model_id": "m", "base_url": "not-a-valid-url"}],
+            include_blind_baseline=False,
+        )
+    assert exc_url.value.code == "BASE_URL_ERROR"
+
+    # Transient 429 is classified as retryable
+    assert classify_provider_error(RuntimeError("Error code: 429 - Rate limit exceeded"))["retryable"] is True
 
 
 def test_eval_cli_evaluates_all_seed_manifests_in_directory(tmp_path: Path) -> None:
