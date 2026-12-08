@@ -1095,23 +1095,54 @@
       .join('');
   }
 
-  function makeJobNotFoundError(jobId) {
+  function makeJobNotFoundError(jobId, initialJob = null, notFoundPayload = null) {
+    const startBoot = initialJob?.server_boot_id || null;
+    const startMachine = initialJob?.fly_machine_id || null;
+    const nowBoot = notFoundPayload?.server_boot_id || null;
+    const nowMachine = notFoundPayload?.fly_machine_id || null;
+    const uptimeS = notFoundPayload?.uptime_s;
+
+    let message =
+      'The server no longer has this running job in memory (the container may have restarted or routed to another instance).';
+    let userAction =
+      'Already-completed tasks are cached in database.sqlite — click Review & Restart Evaluation to resume.';
+    const diagParts = [`GET /api/jobs/${jobId} returned 404`];
+
+    if (startMachine && nowMachine && startMachine !== nowMachine) {
+      message = `Request was routed to a different Fly machine (${nowMachine} instead of ${startMachine}).`;
+      userAction = 'Scale to 1 machine ("fly scale count 1 -a valvecheck") and restart the evaluation.';
+    } else if (startBoot && nowBoot && startBoot !== nowBoot) {
+      message = `The ValveCheck server process restarted mid-run (boot ${startBoot} → ${nowBoot}, current uptime ${uptimeS ?? '?'}s).`;
+      userAction =
+        'Check "fly logs -a valvecheck" for OOM/SIGTERM details. Already-completed tasks are cached — restart the evaluation to continue.';
+    }
+    if (startBoot || nowBoot || startMachine || nowMachine) {
+      diagParts.push(
+        `start=(boot:${startBoot || '-'}, machine:${startMachine || '-'})`,
+        `now=(boot:${nowBoot || '-'}, machine:${nowMachine || '-'}, uptime:${uptimeS ?? '-'}s)`
+      );
+    }
+
     return {
       status: 'failed',
-      error: 'Job not found on server.',
+      error: message,
       error_info: {
         code: 'JOB_NOT_FOUND',
         http_status: 404,
-        title: 'Job Session Not Found',
-        message: 'The server no longer has this running job in memory (the container may have restarted or routed to another instance).',
-        user_action: 'Restart the operation (if hosted on Fly.io with multiple machines, scale to 1 machine with "fly scale count 1").',
-        raw_error: `GET /api/jobs/${jobId} returned 404`,
+        title: startBoot && nowBoot && startBoot !== nowBoot ? 'Server Restarted Mid-Run' : 'Job Session Not Found',
+        message,
+        user_action: userAction,
+        raw_error: diagParts.join(' | '),
       },
     };
   }
 
-  // --- SSE Job Watcher (with automatic polling fallback on proxy/stream drops) ---
-  function watchJob(jobId, onUpdate, onDone, slot = 'run') {
+  // --- Proxy-Proof Job Watcher (short-lived HTTP polling with Fly machine pinning) ---
+  function watchJob(jobOrId, onUpdate, onDone, slot = 'run') {
+    const initialJob = jobOrId && typeof jobOrId === 'object' ? jobOrId : null;
+    const jobId = initialJob ? initialJob.job_id : String(jobOrId);
+    const flyMachineId = initialJob?.fly_machine_id || null;
+
     if (state.streams[slot]) {
       state.streams[slot].close();
       state.streams[slot] = null;
@@ -1119,7 +1150,6 @@
 
     let closed = false;
     let pollTimer = null;
-    let es = null;
 
     const handle = {
       close() {
@@ -1127,10 +1157,6 @@
         if (pollTimer) {
           clearTimeout(pollTimer);
           pollTimer = null;
-        }
-        if (es) {
-          es.close();
-          es = null;
         }
       },
     };
@@ -1143,74 +1169,18 @@
       onDone(job);
     };
 
-    const startPolling = (initialErrCount = 0) => {
-      let failures = initialErrCount;
-      const pollOnce = async () => {
-        if (closed) return;
-        try {
-          const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { cache: 'no-store' });
-          if (res.ok) {
-            failures = 0;
-            const job = await res.json();
-            if (closed) return;
-            onUpdate(job);
-            if (job.status !== 'running') {
-              finish(job);
-              return;
-            }
-          } else if (res.status === 404) {
-            finish(makeJobNotFoundError(jobId));
-            return;
-          } else {
-            failures += 1;
-          }
-        } catch {
-          failures += 1;
-        }
+    const headers = flyMachineId ? { 'fly-force-instance-id': flyMachineId } : {};
+    let failures = 0;
 
-        if (failures >= 10) {
-          finish({
-            status: 'failed',
-            error: 'Lost connection to the ValveCheck server while tracking job progress.',
-            error_info: {
-              code: 'STREAM_DISCONNECTED',
-              title: 'Connection Interrupted',
-              message: 'Lost connection to the ValveCheck server while tracking progress.',
-              user_action: 'Make sure the ValveCheck server is running, then restart the operation.',
-              raw_error: 'SSE stream closed and polling failed 10 consecutive times.',
-            },
-          });
-          return;
-        }
-        pollTimer = setTimeout(pollOnce, 900);
-      };
-      pollTimer = setTimeout(pollOnce, 300);
-    };
-
-    es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/stream`);
-    es.onmessage = (evt) => {
+    const pollOnce = async () => {
       if (closed) return;
-      let job;
       try {
-        job = JSON.parse(evt.data);
-      } catch {
-        return;
-      }
-      onUpdate(job);
-      if (job.status !== 'running') {
-        finish(job);
-      }
-    };
-    es.onerror = async () => {
-      if (closed) return;
-      if (es) {
-        es.close();
-        es = null;
-      }
-      // If the proxy dropped the SSE stream while the job is still running, seamlessly fall back to polling.
-      try {
-        const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { cache: 'no-store' });
+        const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+          cache: 'no-store',
+          headers,
+        });
         if (res.ok) {
+          failures = 0;
           const job = await res.json();
           if (closed) return;
           onUpdate(job);
@@ -1218,18 +1188,40 @@
             finish(job);
             return;
           }
-          startPolling(0);
+        } else if (res.status === 404) {
+          let payload = null;
+          try {
+            payload = await res.json();
+          } catch {
+            payload = null;
+          }
+          finish(makeJobNotFoundError(jobId, initialJob, payload));
           return;
-        }
-        if (res.status === 404) {
-          finish(makeJobNotFoundError(jobId));
-          return;
+        } else {
+          failures += 1;
         }
       } catch {
-        // Transient network hiccup — still retry via polling before failing
+        failures += 1;
       }
-      startPolling(1);
+
+      if (failures >= 10) {
+        finish({
+          status: 'failed',
+          error: 'Lost connection to the ValveCheck server while tracking job progress.',
+          error_info: {
+            code: 'STREAM_DISCONNECTED',
+            title: 'Connection Interrupted',
+            message: 'Lost connection to the ValveCheck server while tracking progress.',
+            user_action: 'Make sure the ValveCheck server is running, then restart the operation.',
+            raw_error: 'Job status polling failed 10 consecutive times.',
+          },
+        });
+        return;
+      }
+      pollTimer = setTimeout(pollOnce, 750);
     };
+
+    pollTimer = setTimeout(pollOnce, 150);
   }
 
   // --- Handlers ---
@@ -1265,7 +1257,7 @@
     }
 
     watchJob(
-      job.job_id,
+      job,
       (j) => {
         const cur = j.progress?.current || 0;
         const tot = j.progress?.total || 1;
@@ -1318,7 +1310,7 @@
     }
 
     watchJob(
-      job.job_id,
+      job,
       (j) => {
         const cur = j.progress?.current || 0;
         const tot = j.progress?.total || 1;
@@ -1473,10 +1465,11 @@
     }
 
     state.activeEvalJobId = job.job_id;
+    state.activeEvalFlyMachineId = job.fly_machine_id || null;
     $('stop-eval-btn').classList.remove('hidden');
 
     watchJob(
-      job.job_id,
+      job,
       (j) => {
         const cur = j.progress?.current || 0;
         const tot = j.progress?.total || 1;
@@ -1504,6 +1497,7 @@
       async (j) => {
         state.evalRunning = false;
         state.activeEvalJobId = null;
+        state.activeEvalFlyMachineId = null;
         $('stop-eval-btn').classList.add('hidden');
         $('eval-thinking-badge').textContent = '';
         if (j.status === 'completed') {
@@ -1618,7 +1612,10 @@
     btn.disabled = true;
     btn.querySelector('span').textContent = 'Stopping...';
     try {
-      await fetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
+      const headers = state.activeEvalFlyMachineId
+        ? { 'fly-force-instance-id': state.activeEvalFlyMachineId }
+        : {};
+      await fetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', headers });
     } catch {
       btn.disabled = false;
       btn.querySelector('span').textContent = 'Stop Evaluation';

@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import shutil
+import signal
+import sys
 import threading
 import time
 import urllib.parse
@@ -19,6 +22,24 @@ from valvecheck.report.metrics import MetricsAggregator
 from valvecheck.schemas import DatasetManifest, EvalResult, PairRole
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+_SERVER_BOOT_ID = uuid.uuid4().hex[:8]
+_SERVER_STARTED_MONO = time.monotonic()
+
+
+def _server_meta() -> dict[str, Any]:
+    return {
+        "server_boot_id": _SERVER_BOOT_ID,
+        "fly_machine_id": os.environ.get("FLY_MACHINE_ID") or None,
+        "uptime_s": round(time.monotonic() - _SERVER_STARTED_MONO, 1),
+    }
+
+
+def _log_stderr(msg: str) -> None:
+    try:
+        sys.stderr.write(f"[valvecheck] {msg}\n")
+        sys.stderr.flush()
+    except OSError:
+        pass
 
 _DEFAULT_BASE_URLS: dict[str, str | None] = {
     "gemini": None,
@@ -372,6 +393,7 @@ class JobManager:
             "result": None,
             "error": None,
             "error_info": None,
+            **_server_meta(),
         }
         with self._lock:
             self._prune_finished_jobs_locked(max_finished=50)
@@ -487,6 +509,7 @@ class JobManager:
             cond = self._conds.get(job_id)
             if cond is not None:
                 cond.notify_all()
+        _log_stderr(f"job {job_id} finished status={status}" + (f" error={error_info.get('code')}" if error_info else ""))
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -708,6 +731,10 @@ class JobManager:
                 "max_output_tokens": max_output_tokens,
             },
         )
+        _log_stderr(
+            f"job {job_id} start evaluate run={run_name} models={model_ids} "
+            f"boot={_SERVER_BOOT_ID} machine={os.environ.get('FLY_MACHINE_ID')}"
+        )
 
         def _worker() -> None:
             t0 = time.perf_counter()
@@ -873,7 +900,7 @@ def dispatch_request(
     if path.startswith("/static/"):
         return _static_resp(path[len("/static/"):])
     if path == "/api/health":
-        return _json_resp({"status": "ok"})
+        return _json_resp({"status": "ok", **_server_meta()})
     if path == "/api/runs":
         return _json_resp(
             {
@@ -894,7 +921,9 @@ def dispatch_request(
         job_id = path[len("/api/jobs/"):].strip("/")
         job = jobs.get_job(job_id)
         if job is None:
-            return _json_resp({"error": f"Job not found: {job_id}"}, status=HTTPStatus.NOT_FOUND)
+            meta = _server_meta()
+            _log_stderr(f"job {job_id} 404 boot={meta['server_boot_id']} machine={meta['fly_machine_id']} uptime={meta['uptime_s']}s")
+            return _json_resp({"error": f"Job not found: {job_id}", **meta}, status=HTTPStatus.NOT_FOUND)
         return _json_resp(job)
     if path.startswith("/files/"):
         rest = path[len("/files/"):]
@@ -1011,6 +1040,7 @@ def _make_handler(
 ) -> type[BaseHTTPRequestHandler]:
     class ViewerHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        timeout = 30.0
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
@@ -1153,6 +1183,17 @@ def serve_viewer(
         port=port,
         database_path=database_path,
     )
+    meta = _server_meta()
+    _log_stderr(
+        f"server listening on {host}:{port} boot={meta['server_boot_id']} "
+        f"machine={meta['fly_machine_id']} pid={os.getpid()}"
+    )
+    if hasattr(signal, "SIGTERM") and threading.current_thread() is threading.main_thread():
+        def _on_sigterm(_signum: int, _frame: Any) -> None:
+            _log_stderr("received SIGTERM — shutting down")
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
+        signal.signal(signal.SIGTERM, _on_sigterm)
     try:
         server.serve_forever()
     finally:
