@@ -1,0 +1,504 @@
+{
+  "accepted_family": "split_bypass_pump",
+  "achieved_knobs": {
+    "crossing_count": 0,
+    "equipment_count": 7,
+    "line_density": 0.00407,
+    "motif_count": 7,
+    "resolution": [
+      1500,
+      551
+    ],
+    "scan_noise": null,
+    "symbol_style_variant": "standard",
+    "total_node_count": 23
+  },
+  "artifacts": {
+    "artifacts/pid_easy_53__cf_valve_state_flip.dexpi.json": "bd56785b0e88267630ed92ff67a3efeda7cd5a484c32fff58bf7924ece946ce5",
+    "artifacts/pid_easy_53__cf_valve_state_flip.graph.json": "888b0fbebddbb8ef537ef6a8b68e27e5c82a6f4b32742b7bf3805a0b5460a331",
+    "artifacts/pid_easy_53__cf_valve_state_flip.svg": "7ba9c6f511265fe76201ab03926451ff5caa90fa430b025f149bc93aeeb20fa4",
+    "pid_easy_53__cf_valve_state_flip.png": "5c359e0a59995a1f9c97497b694b4a84b9b4b11ee649209be4bc5bd7c1cba84a"
+  },
+  "audits": {
+    "geometry_audit": "passed",
+    "pydexpi_validation": {
+      "construction_issues": 0,
+      "reload_issues": 0,
+      "scope": "EngineeringModel",
+      "serialized_model_revalidated": true,
+      "validator": "pydexpi.validation.default_validator.validate",
+      "validator_signature": "(model: pydexpi.pydexpi_classes._base.PyDexpiBaseModel) -> list[pydexpi.validation.engine.ValidationIssue]"
+    },
+    "raster_review_status": "pending_human_review",
+    "svg_visible_content_audit": "passed"
+  },
+  "composition": {
+    "branch_nesting_depth": 2,
+    "controller_count": 1,
+    "family": "split_bypass_pump",
+    "instrument_count": 3,
+    "merge_junctions": 1,
+    "motif_counts_by_type": {
+      "control_loop": 1,
+      "parallel_pumps": 1,
+      "pump_train": 3,
+      "tank_level": 1,
+      "vessel_transfer": 1
+    },
+    "sink_count": 1,
+    "source_count": 1,
+    "split_junctions": 1,
+    "variants": {
+      "controller_side": "above",
+      "measurement": "temperature",
+      "pattern": "branch_blocked",
+      "pump_block_branch": "upper",
+      "stage_order": "pumps_first"
+    }
+  },
+  "config_hash": "f807dc24e8b512827602529133063f40fedc07fcf2f0a298f197f27a4ba16de2",
+  "counterfactual": {
+    "base_diagram_id": "pid_easy_53",
+    "description": "Flipped manual valve V-476 from open to closed (reachability TK-472 -> TK-473: True -> False)",
+    "edit_bbox_viewbox": [
+      195.0,
+      219.0,
+      30.0,
+      18.0
+    ],
+    "edit_type": "VALVE_STATE_FLIP",
+    "pair_id": "pid_easy_53__pair_valve_state_flip"
+  },
+  "crossings_by_type": {
+    "process_process": 0,
+    "process_signal": 0,
+    "signal_signal": 0
+  },
+  "density_by_edge_type": {
+    "PROCESS_PIPE": 0.003574,
+    "SIGNAL_LINE": 0.000496
+  },
+  "diagram_id": "pid_easy_53__cf_valve_state_flip",
+  "font": "C:\\Windows\\Fonts\\arial.ttf",
+  "font_rendering": {
+    "family": "Arial",
+    "file_sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404",
+    "svg_font_embedded": true,
+    "system_fonts": false
+  },
+  "font_sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404",
+  "junction_count": 2,
+  "motifs_used": [
+    {
+      "child_motifs": [],
+      "declared_inlets": [],
+      "declared_outlets": [
+        "V-476"
+      ],
+      "id": 0,
+      "inlets": [],
+      "name": "tank_level",
+      "nodes": [
+        "TK-472",
+        "LT-452",
+        "V-476"
+      ],
+      "outlets": [
+        {
+          "edge_id": "L022",
+          "node_id": "V-476",
+          "port": "E",
+          "target_node": "J-304",
+          "target_port": "W"
+        }
+      ],
+      "owned_nodes": [
+        "TK-472",
+        "LT-452",
+        "V-476"
+      ],
+      "params": {
+        "outlet_state": "open"
+      },
+      "parent_id": null,
+      "role": "source_feed",
+      "terminal_sinks": [],
+      "terminal_sources": [
+        "TK-472"
+      ],
+      "version": "3.0.0"
+    },
+    {
+      "child_motifs": [
+        2,
+        3
+      ],
+      "declared_inlets": [
+        "J-304"
+      ],
+      "declared_outlets": [
+        "J-305"
+      ],
+      "id": 1,
+      "inlets": [
+        {
+          "edge_id": "L022",
+          "node_id": "J-304",
+          "port": "W",
+          "source_node": "V-476",
+          "source_port": "E"
+        }
+      ],
+      "name": "parallel_pumps",
+      "nodes": [
+        "J-304",
+        "J-305"
+      ],
+      "outlets": [
+        {
+          "edge_id": "L023",
+          "node_id": "J-305",
+          "port": "E",
+          "target_node": "VES-315",
+          "target_port": "W"
+        }
+      ],
+      "owned_nodes": [
+        "J-304",
+        "J-305"
+      ],
+      "params": {
+        "lower_state": "open",
+        "upper_state": "closed"
+      },
+      "parent_id": null,
+      "role": "parallel_pumps",
+      "terminal_sinks": [],
+      "terminal_sources": [],
+      "version": "3.0.0"
+    },
+    {
+      "child_motifs": [],
+      "declared_inlets": [
+        "V-477"
+      ],
+      "declared_outlets": [
+        "V-478"
+      ],
+      "id": 2,
+      "inlets": [
+        {
+          "edge_id": "L009",
+          "node_id": "V-477",
+          "port": "W",
+          "source_node": "J-304",
+          "source_port": "N"
+        }
+      ],
+      "name": "pump_train",
+      "nodes": [
+        "V-477",
+        "P-329",
+        "CV-491",
+        "V-478"
+      ],
+      "outlets": [
+        {
+          "edge_id": "L010",
+          "node_id": "V-478",
+          "port": "E",
+          "target_node": "J-305",
+          "target_port": "N"
+        }
+      ],
+      "owned_nodes": [
+        "V-477",
+        "P-329",
+        "CV-491",
+        "V-478"
+      ],
+      "params": {
+        "discharge_state": "open",
+        "suction_state": "closed"
+      },
+      "parent_id": 1,
+      "role": "parallel_pump_branch_a",
+      "terminal_sinks": [],
+      "terminal_sources": [],
+      "version": "3.0.0"
+    },
+    {
+      "child_motifs": [],
+      "declared_inlets": [
+        "V-479"
+      ],
+      "declared_outlets": [
+        "V-480"
+      ],
+      "id": 3,
+      "inlets": [
+        {
+          "edge_id": "L011",
+          "node_id": "V-479",
+          "port": "W",
+          "source_node": "J-304",
+          "source_port": "S"
+        }
+      ],
+      "name": "pump_train",
+      "nodes": [
+        "V-479",
+        "P-330",
+        "CV-492",
+        "V-480"
+      ],
+      "outlets": [
+        {
+          "edge_id": "L012",
+          "node_id": "V-480",
+          "port": "E",
+          "target_node": "J-305",
+          "target_port": "S"
+        }
+      ],
+      "owned_nodes": [
+        "V-479",
+        "P-330",
+        "CV-492",
+        "V-480"
+      ],
+      "params": {
+        "discharge_state": "open",
+        "suction_state": "open"
+      },
+      "parent_id": 1,
+      "role": "parallel_pump_branch_b",
+      "terminal_sinks": [],
+      "terminal_sources": [],
+      "version": "3.0.0"
+    },
+    {
+      "child_motifs": [],
+      "declared_inlets": [
+        "VES-315"
+      ],
+      "declared_outlets": [
+        "TCV-232"
+      ],
+      "id": 4,
+      "inlets": [
+        {
+          "edge_id": "L023",
+          "node_id": "VES-315",
+          "port": "W",
+          "source_node": "J-305",
+          "source_port": "E"
+        }
+      ],
+      "name": "control_loop",
+      "nodes": [
+        "VES-315",
+        "TT-656",
+        "TCV-232",
+        "TIC-355"
+      ],
+      "outlets": [
+        {
+          "edge_id": "L024",
+          "node_id": "TCV-232",
+          "port": "E",
+          "target_node": "VES-316",
+          "target_port": "W"
+        }
+      ],
+      "owned_nodes": [
+        "VES-315",
+        "TT-656",
+        "TCV-232",
+        "TIC-355"
+      ],
+      "params": {
+        "measurement": "temperature",
+        "sensor_on": "vessel",
+        "valve_state": "open"
+      },
+      "parent_id": null,
+      "role": "control_loop",
+      "terminal_sinks": [],
+      "terminal_sources": [],
+      "version": "3.0.0"
+    },
+    {
+      "child_motifs": [
+        6
+      ],
+      "declared_inlets": [
+        "VES-316"
+      ],
+      "declared_outlets": [],
+      "id": 5,
+      "inlets": [
+        {
+          "edge_id": "L024",
+          "node_id": "VES-316",
+          "port": "W",
+          "source_node": "TCV-232",
+          "source_port": "E"
+        }
+      ],
+      "name": "vessel_transfer",
+      "nodes": [
+        "VES-316",
+        "TK-473"
+      ],
+      "outlets": [],
+      "owned_nodes": [
+        "VES-316",
+        "TK-473"
+      ],
+      "params": {
+        "discharge_state": "open",
+        "suction_state": "open"
+      },
+      "parent_id": null,
+      "role": "vessel_transfer",
+      "terminal_sinks": [
+        "TK-473"
+      ],
+      "terminal_sources": [],
+      "version": "3.0.0"
+    },
+    {
+      "child_motifs": [],
+      "declared_inlets": [
+        "V-481"
+      ],
+      "declared_outlets": [
+        "V-482"
+      ],
+      "id": 6,
+      "inlets": [
+        {
+          "edge_id": "L020",
+          "node_id": "V-481",
+          "port": "W",
+          "source_node": "VES-316",
+          "source_port": "E"
+        }
+      ],
+      "name": "pump_train",
+      "nodes": [
+        "V-481",
+        "P-331",
+        "CV-493",
+        "V-482"
+      ],
+      "outlets": [
+        {
+          "edge_id": "L021",
+          "node_id": "V-482",
+          "port": "E",
+          "target_node": "TK-473",
+          "target_port": "W"
+        }
+      ],
+      "owned_nodes": [
+        "V-481",
+        "P-331",
+        "CV-493",
+        "V-482"
+      ],
+      "params": {
+        "discharge_state": "open",
+        "suction_state": "open"
+      },
+      "parent_id": 5,
+      "role": "transfer_pump_train",
+      "terminal_sinks": [],
+      "terminal_sources": [],
+      "version": "3.0.0"
+    }
+  ],
+  "platform": "Windows-11-10.0.26300-SP0",
+  "requested_family": null,
+  "requested_knobs": {
+    "crossings": [
+      0,
+      1
+    ],
+    "equipment": [
+      5,
+      7
+    ]
+  },
+  "resolved_config": {
+    "col_pitch": 104.0,
+    "family": "split_bypass_pump",
+    "font_size": 22.5,
+    "lane_pitch": 108.0,
+    "seed": 53,
+    "symbol_style_variant": "standard",
+    "tier": "easy"
+  },
+  "retry_history": [],
+  "schema_version": 4,
+  "seed": 53,
+  "semantic_source": "artifacts/pid_easy_53__cf_valve_state_flip.dexpi.json",
+  "streams": [
+    "53/easy/composition",
+    "53/easy/tags"
+  ],
+  "tier": "easy",
+  "valve_states": {
+    "by_role": {
+      "pump_discharge_isolation": {
+        "closed": 0,
+        "open": 3
+      },
+      "pump_suction_isolation": {
+        "closed": 1,
+        "open": 2
+      },
+      "tank_outlet_isolation": {
+        "closed": 1,
+        "open": 0
+      }
+    },
+    "closed_manual": 2,
+    "open_manual": 5
+  },
+  "versions": {
+    "backend": "resvg-py",
+    "backend_version": "0.5.0",
+    "generator": "4.0.0",
+    "motif_library": "3.0.0",
+    "pillow": "13.0.0",
+    "pydexpi": "2.1.0",
+    "python": "3.14.8",
+    "renderer": "valvecheck-v4",
+    "semantic_mapping": "4.0.0",
+    "symbol_library": "4.0.0"
+  },
+  "visual_metrics": {
+    "font_identity": "C:\\Windows\\Fonts\\arial.ttf",
+    "font_sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404",
+    "long_side_px": 1500,
+    "measured_metrics": {
+      "instrument_cap_height_px": 13.24,
+      "legend_cap_height_px": 12.41,
+      "legend_note_cap_height_px": 12.41,
+      "min_label_clearance_px": 6.45,
+      "min_stroke_sep_px": 11.09,
+      "min_text_cap_height_px": 12.41,
+      "tag_cap_height_px": 13.24,
+      "title_cap_height_px": 14.07
+    },
+    "required_thresholds_px": {
+      "min_arrow_clearance_px": 4.0,
+      "min_label_clearance_px": 4.0,
+      "min_stroke_sep_px": 6.0,
+      "min_text_cap_height_px": 12.0
+    },
+    "scale": 0.8274
+  }
+}

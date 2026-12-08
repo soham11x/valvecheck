@@ -198,12 +198,14 @@ class SVGAuditor:
             # Support either a single per-diagram manifest or a dataset-level manifest
             if "diagrams" in data:
                 for d in data["diagrams"]:
-                    mp = Path(d["manifest_path"])
+                    mp = Path(str(d["manifest_path"]).replace("\\", "/"))
                     if not mp.is_file():
                         did = d.get("diagram_id", "")
-                        alt = dataset_manifest_path.parent / did / f"{did}.manifest.json"
-                        if alt.is_file():
-                            mp = alt
+                        for sub in ("base", "edit", did):
+                            alt = dataset_manifest_path.parent / sub / f"{did}.manifest.json"
+                            if alt.is_file():
+                                mp = alt
+                                break
                     entries.append(
                         {
                             "manifest_path": mp,

@@ -1,627 +1,1224 @@
-"use strict";
+(() => {
+  const MODELS_STORAGE_KEY = 'valvecheck_models_v1';
+  const KEYS_SESSION_KEY = 'valvecheck_session_keys_v1';
 
-const state = {
-  runs: [],
-  currentRun: null,
-  activeSection: "overview",
-  highlightValve: true,
-  flipModeRoles: {},
-};
+  const PROVIDER_META = {
+    gemini: {
+      name: 'Gemini',
+      placeholder: 'e.g. gemini-2.5-flash',
+      defaultBaseUrl: '',
+      needsBaseUrl: false,
+      needsKey: true,
+    },
+    openrouter: {
+      name: 'OpenRouter',
+      placeholder: 'e.g. nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+      defaultBaseUrl: 'https://openrouter.ai/api/v1',
+      needsBaseUrl: true,
+      needsKey: true,
+    },
+    openai: {
+      name: 'OpenAI',
+      placeholder: 'e.g. gpt-4o',
+      defaultBaseUrl: 'https://api.openai.com/v1',
+      needsBaseUrl: true,
+      needsKey: true,
+    },
+    openai_compatible: {
+      name: 'OpenAI-Compat',
+      placeholder: 'e.g. deepseek-vl2 or qwen2.5-vl-72b',
+      defaultBaseUrl: '',
+      needsBaseUrl: true,
+      needsKey: true,
+    },
+    local: {
+      name: 'Local',
+      placeholder: 'e.g. qwen3.5_2b_q8_0',
+      defaultBaseUrl: 'http://localhost:8080/v1',
+      needsBaseUrl: true,
+      needsKey: false,
+    },
+  };
 
-const els = {
-  runSelect: document.getElementById("runSelect"),
-  refreshBtn: document.getElementById("refreshBtn"),
-  emptyState: document.getElementById("emptyState"),
-  emptyDiagramsDir: document.getElementById("emptyDiagramsDir"),
-  kpiGrid: document.getElementById("kpiGrid"),
-  evalStatusBadge: document.getElementById("evalStatusBadge"),
-  leaderboardEmpty: document.getElementById("leaderboardEmpty"),
-  leaderboardWrap: document.getElementById("leaderboardWrap"),
-  leaderboardBody: document.getElementById("leaderboardBody"),
-  errorTaxonomyPanel: document.getElementById("errorTaxonomyPanel"),
-  taxonomyBody: document.getElementById("taxonomyBody"),
-  chartsPanel: document.getElementById("chartsPanel"),
-  chartsGrid: document.getElementById("chartsGrid"),
-  cfEmpty: document.getElementById("cfEmpty"),
-  cfSideContainer: document.getElementById("cfSideContainer"),
-  cfFlipContainer: document.getElementById("cfFlipContainer"),
-  highlightValveToggle: document.getElementById("highlightValveToggle"),
-  taskCountBadge: document.getElementById("taskCountBadge"),
-  filterModel: document.getElementById("filterModel"),
-  filterTier: document.getElementById("filterTier"),
-  filterTaskType: document.getElementById("filterTaskType"),
-  filterOutcome: document.getElementById("filterOutcome"),
-  filterError: document.getElementById("filterError"),
-  tasksGrid: document.getElementById("tasksGrid"),
-  diagramCountBadge: document.getElementById("diagramCountBadge"),
-  diagramsGrid: document.getElementById("diagramsGrid"),
-  imageDialog: document.getElementById("imageDialog"),
-  dialogTitle: document.getElementById("dialogTitle"),
-  dialogSubtitle: document.getElementById("dialogSubtitle"),
-  dialogStage: document.getElementById("dialogStage"),
-  dialogImg: document.getElementById("dialogImg"),
-};
+  const TASK_TIPS = {
+    FLOW_REACHABILITY: 'Can fluid travel along directed solid pipes from source to sink while respecting closed valves?',
+    ISOLATION_VALVE_ID: 'Which currently open manual valves would completely disconnect flow if closed individually?',
+    VALVE_FAULT_IMPACT: 'If a specific valve is stuck closed, which downstream equipment units remain reachable?',
+    SIGNAL_VS_FLUID_DISCRIMINATION: 'Distinguishes direct solid process-pipe neighbors from dashed instrumentation signal lines.',
+    DIRECTED_PATH_AUDIT: 'Verifies whether a given ordered tag sequence is a valid, unblocked directed pipe path.',
+  };
 
-function fmtPct(v) {
-  if (v === null || v === undefined) return "N/A";
-  return `${(v * 100).toFixed(1)}%`;
-}
+  const ERROR_TIPS = {
+    JSON_PARSE_ERROR: 'Model output was not valid JSON or missed the required answer key.',
+    VISUAL_BLINDNESS_VALVE: 'Model gave the exact same answer on both base and valve-flipped diagrams.',
+    VISUAL_BLINDNESS_DIRECTION: 'Model misread directed pipe arrows or path validity.',
+    SIGNAL_FLUID_CONFUSION: 'Model confused dashed instrument signal lines with fluid-carrying process pipes.',
+    MULTI_HOP_REASONING_ERROR: 'Model mis-traced a multi-step pipe topology or valve cut-set.',
+  };
 
-function fmtSignedPct(v) {
-  if (v === null || v === undefined) return "N/A";
-  const pct = (v * 100).toFixed(1);
-  return `${v >= 0 ? "+" : ""}${pct}%`;
-}
+  const state = {
+    view: 'generate',
+    subtab: 'overview',
+    runs: [],
+    activeRunName: null,
+    runData: null,
+    selectedOverviewModel: null,
+    models: [],
+    sessionKeys: {},
+    activeStream: null,
+    runStatusBusy: false,
+    evalRunning: false,
+  };
 
-function esc(str) {
-  return String(str ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
+  const $ = (id) => document.getElementById(id);
 
-function computeHighlightStyle(editBbox, viewBox) {
-  if (!editBbox || !viewBox || editBbox.length !== 4 || viewBox.length !== 4) {
-    return null;
+  function esc(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
-  const [vx, vy, vw, vh] = viewBox;
-  const [bx, by, bw, bh] = editBbox;
-  if (!vw || !vh) return null;
-  const pad = 10;
-  const left = Math.max(0, ((bx - pad - vx) / vw) * 100);
-  const top = Math.max(0, ((by - pad - vy) / vh) * 100);
-  const width = Math.min(100 - left, ((bw + pad * 2) / vw) * 100);
-  const height = Math.min(100 - top, ((bh + pad * 2) / vh) * 100);
-  return `left:${left.toFixed(2)}%;top:${top.toFixed(2)}%;width:${width.toFixed(2)}%;height:${height.toFixed(2)}%;`;
-}
 
-function openImageModal(src, title, subtitle = "", highlightStyle = null) {
-  els.dialogImg.src = src;
-  els.dialogTitle.textContent = title;
-  els.dialogSubtitle.textContent = subtitle;
-  const existing = els.dialogStage.querySelector(".valve-highlight");
-  if (existing) existing.remove();
-  if (highlightStyle) {
-    const box = document.createElement("div");
-    box.className = "valve-highlight";
-    box.setAttribute("style", highlightStyle);
-    els.dialogStage.appendChild(box);
+  function pct(val) {
+    return val === null || val === undefined ? 'N/A' : `${(val * 100).toFixed(1)}%`;
   }
-  els.imageDialog.showModal();
-}
 
-// Mandatory fallback for browsers without <dialog closedby="any"> support (e.g. Safari)
-if (!("closedBy" in HTMLDialogElement.prototype)) {
-  els.imageDialog.addEventListener("click", (event) => {
-    if (event.target !== els.imageDialog) return;
-    const rect = els.imageDialog.getBoundingClientRect();
-    const isDialogContent =
-      rect.top <= event.clientY &&
-      event.clientY <= rect.top + rect.height &&
-      rect.left <= event.clientX &&
-      event.clientX <= rect.left + rect.width;
-    if (isDialogContent) return;
-    els.imageDialog.close();
-  });
-}
+  function tipHtml(text) {
+    if (!text) return '';
+    return `<span class="info-tip" tabindex="0" data-tip="${esc(text)}">i</span>`;
+  }
 
-// Top-level section navigation
-document.querySelectorAll(".nav-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const target = btn.dataset.section;
-    state.activeSection = target;
-    document.querySelectorAll(".nav-btn").forEach((b) => {
-      if (b.dataset.section === target) {
-        b.setAttribute("aria-current", "page");
-      } else {
-        b.removeAttribute("aria-current");
-      }
+  function loadSavedModels() {
+    try {
+      const raw = localStorage.getItem(MODELS_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      state.models = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      state.models = [];
+    }
+    try {
+      const rawKeys = sessionStorage.getItem(KEYS_SESSION_KEY);
+      const parsedKeys = rawKeys ? JSON.parse(rawKeys) : {};
+      state.sessionKeys = parsedKeys && typeof parsedKeys === 'object' ? parsedKeys : {};
+    } catch {
+      state.sessionKeys = {};
+    }
+  }
+
+  function persistModels() {
+    localStorage.setItem(MODELS_STORAGE_KEY, JSON.stringify(state.models));
+    sessionStorage.setItem(KEYS_SESSION_KEY, JSON.stringify(state.sessionKeys));
+  }
+
+  function modelKeyStatus(m) {
+    const hasSession = Boolean((state.sessionKeys[m.id] || '').trim());
+    if (m.provider === 'local') {
+      return { ok: true, label: 'Local', cls: 'bg-slate-100 text-slate-600' };
+    }
+    if (hasSession) {
+      return { ok: true, label: 'Key set', cls: 'bg-emerald-100 text-emerald-800' };
+    }
+    return { ok: false, label: 'Key required', cls: 'bg-amber-100 text-amber-800' };
+  }
+
+  function showRunStatus(msg, badge, pctWidth, busy = true) {
+    state.runStatusBusy = busy;
+    $('gen-status').classList.remove('hidden');
+    if (msg !== null && msg !== undefined) $('gen-status-msg').textContent = msg;
+    if (badge !== null && badge !== undefined) $('gen-status-badge').textContent = badge;
+    if (pctWidth !== null && pctWidth !== undefined) $('gen-progress-bar').style.width = `${pctWidth}%`;
+  }
+
+  function setView(viewName) {
+    state.view = viewName;
+    for (const v of ['generate', 'evaluate', 'viewer']) {
+      $(`view-${v}`).classList.toggle('hidden', v !== viewName);
+    }
+    document.querySelectorAll('.nav-tab').forEach((btn) => {
+      const active = btn.dataset.view === viewName;
+      btn.classList.toggle('bg-white', active);
+      btn.classList.toggle('text-pipe', active);
+      btn.classList.toggle('shadow-sm', active);
+      btn.classList.toggle('text-slate-600', !active);
     });
-    document.querySelectorAll(".view-section").forEach((sec) => {
-      sec.hidden = sec.id !== `section-${target}`;
+  }
+
+  function setSubtab(tab) {
+    state.subtab = tab;
+    for (const t of ['overview', 'pairs', 'tasks']) {
+      $(`subtab-${t}`).classList.toggle('hidden', t !== tab);
+    }
+    document.querySelectorAll('.sub-tab').forEach((btn) => {
+      const active = btn.dataset.subtab === tab;
+      btn.classList.toggle('bg-pipe', active);
+      btn.classList.toggle('text-white', active);
+      btn.classList.toggle('text-slate-600', !active);
     });
-  });
-});
+  }
 
-// In-panel Counterfactual comparison mode tablist
-const cfTabs = [
-  document.getElementById("cf-tab-side"),
-  document.getElementById("cf-tab-flip"),
-];
-const cfPanels = [
-  document.getElementById("cf-panel-side"),
-  document.getElementById("cf-panel-flip"),
-];
+  function openZoom(url, title) {
+    if (!url) return;
+    $('zoom-img').src = url;
+    $('zoom-title').textContent = title || 'Preview';
+    $('zoom-dialog').showModal();
+  }
 
-function selectCfTab(selectedTab) {
-  cfTabs.forEach((tab, idx) => {
-    const active = tab === selectedTab;
-    tab.setAttribute("aria-selected", active ? "true" : "false");
-    tab.toggleAttribute("focusgroupstart", active);
-    if (active) {
-      cfPanels[idx].removeAttribute("hidden");
+  // --- Model Manager Modal & List ---
+  function updateModelDialogFields(preserveBaseUrl = false) {
+    const prov = $('model-provider').value;
+    const meta = PROVIDER_META[prov] || PROVIDER_META.openai_compatible;
+    $('model-id-input').placeholder = meta.placeholder;
+    $('model-baseurl-wrap').classList.toggle('hidden', !meta.needsBaseUrl);
+    $('model-base-url').required = prov === 'openai_compatible';
+    if (!preserveBaseUrl) {
+      $('model-base-url').value = meta.defaultBaseUrl;
+    }
+    const badge = $('model-env-badge');
+    $('model-api-key').required = meta.needsKey;
+    if (!meta.needsKey) {
+      badge.textContent = 'Optional for local';
+      badge.className = 'text-[11px] font-medium text-slate-500';
+      $('model-api-key').placeholder = 'Optional for local server';
     } else {
-      cfPanels[idx].hidden = "until-found";
+      badge.textContent = 'Required';
+      badge.className = 'text-[11px] font-medium text-signal';
+      $('model-api-key').placeholder = 'Enter your API key (session only)';
     }
-  });
-}
-
-cfTabs.forEach((tab) => {
-  tab.addEventListener("click", () => selectCfTab(tab));
-});
-cfPanels.forEach((panel, idx) => {
-  panel.addEventListener("beforematch", () => selectCfTab(cfTabs[idx]));
-});
-
-els.highlightValveToggle.addEventListener("change", () => {
-  state.highlightValve = els.highlightValveToggle.checked;
-  if (state.currentRun) renderCounterfactuals(state.currentRun);
-});
-
-["filterModel", "filterTier", "filterTaskType", "filterOutcome", "filterError"].forEach((id) => {
-  els[id].addEventListener("change", () => {
-    if (state.currentRun) renderTasks(state.currentRun);
-  });
-});
-
-async function fetchRuns() {
-  const res = await fetch("/api/runs");
-  const data = await res.json();
-  state.runs = data.runs || [];
-  els.emptyDiagramsDir.textContent = data.diagrams_dir || "outputs/diagrams";
-
-  els.runSelect.innerHTML = "";
-  if (!state.runs.length) {
-    els.emptyState.hidden = false;
-    document.querySelectorAll(".view-section").forEach((s) => (s.hidden = true));
-    return;
   }
 
-  els.emptyState.hidden = true;
-  state.runs.forEach((r) => {
-    const opt = document.createElement("option");
-    opt.value = r.run_name;
-    const evalTag = r.has_eval ? ` · ${r.models.length} model(s)` : " · no eval";
-    opt.textContent = `${r.run_name} (${r.total_diagrams} diagrams${evalTag})`;
-    els.runSelect.appendChild(opt);
-  });
-
-  const preferred =
-    state.currentRun && state.runs.some((r) => r.run_name === state.currentRun.run_name)
-      ? state.currentRun.run_name
-      : state.runs[0].run_name;
-  els.runSelect.value = preferred;
-  await loadRun(preferred);
-}
-
-async function loadRun(runName) {
-  const res = await fetch(`/api/run/${encodeURIComponent(runName)}`);
-  if (!res.ok) return;
-  const run = await res.json();
-  state.currentRun = run;
-
-  document.querySelectorAll(".view-section").forEach((sec) => {
-    sec.hidden = sec.id !== `section-${state.activeSection}`;
-  });
-
-  populateModelFilter(run);
-  renderOverview(run);
-  renderCounterfactuals(run);
-  renderTasks(run);
-  renderDiagrams(run);
-}
-
-function populateModelFilter(run) {
-  const models = run.eval?.summary?.models || [];
-  els.filterModel.innerHTML = `<option value="ALL">All Models (${models.length || 0})</option>`;
-  models.forEach((m) => {
-    const opt = document.createElement("option");
-    opt.value = m;
-    opt.textContent = m;
-    els.filterModel.appendChild(opt);
-  });
-}
-
-function renderOverview(run) {
-  const summary = run.eval?.summary || { models: [], per_model: {} };
-  const models = summary.models || [];
-  const perModel = summary.per_model || {};
-
-  let bestModel = null;
-  let bestAcc = -1;
-  let bestCfs = null;
-  models.forEach((m) => {
-    const acc = perModel[m]?.overall_acc;
-    if (typeof acc === "number" && acc > bestAcc) {
-      bestAcc = acc;
-      bestModel = m;
+  function openModelDialog(editId = null) {
+    const form = $('model-form');
+    form.reset();
+    $('model-api-key').type = 'password';
+    if (editId) {
+      const m = state.models.find((x) => x.id === editId);
+      if (!m) return;
+      $('model-dialog-title').textContent = 'Edit Model';
+      $('model-edit-id').value = m.id;
+      $('model-provider').value = m.provider;
+      $('model-id-input').value = m.model_id;
+      $('model-base-url').value = m.base_url || '';
+      $('model-label-input').value = m.label && m.label !== m.model_id ? m.label : '';
+      $('model-api-key').value = state.sessionKeys[m.id] || '';
+      updateModelDialogFields(true);
+    } else {
+      $('model-dialog-title').textContent = 'Add Model';
+      $('model-edit-id').value = '';
+      $('model-provider').value = 'gemini';
+      updateModelDialogFields(false);
     }
-    const cfs = perModel[m]?.cfs;
-    if (typeof cfs === "number" && (bestCfs === null || cfs > bestCfs)) {
-      bestCfs = cfs;
-    }
-  });
-
-  els.kpiGrid.innerHTML = `
-    <div class="kpi-card">
-      <div class="kpi-label">Diagrams</div>
-      <div class="kpi-value">${run.total_diagrams}</div>
-      <div class="kpi-sub">${run.pairs.length} counterfactual pair(s)</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-label">Reasoning Tasks</div>
-      <div class="kpi-value">${run.total_tasks}</div>
-      <div class="kpi-sub">Seed ${esc(run.seed)}</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-label">Models Evaluated</div>
-      <div class="kpi-value">${models.length}</div>
-      <div class="kpi-sub">${run.eval.results.length} total graded record(s)</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-label">Top Multimodal Acc</div>
-      <div class="kpi-value">${bestModel ? fmtPct(bestAcc) : "N/A"}</div>
-      <div class="kpi-sub">${bestModel ? esc(bestModel) : "Run evaluate first"}</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-label">Best Counterfactual CFS</div>
-      <div class="kpi-value">${bestCfs !== null ? fmtPct(bestCfs) : "N/A"}</div>
-      <div class="kpi-sub">Both base &amp; edit correct</div>
-    </div>
-  `;
-
-  if (!models.length) {
-    els.evalStatusBadge.textContent = "Not evaluated yet";
-    els.evalStatusBadge.className = "badge badge-warn";
-    els.leaderboardEmpty.hidden = false;
-    els.leaderboardWrap.hidden = true;
-    els.errorTaxonomyPanel.hidden = true;
-    els.chartsPanel.hidden = true;
-    return;
+    $('model-dialog').showModal();
   }
 
-  els.evalStatusBadge.textContent = `${models.length} model(s) graded`;
-  els.evalStatusBadge.className = "badge badge-pass";
-  els.leaderboardEmpty.hidden = true;
-  els.leaderboardWrap.hidden = false;
-  els.errorTaxonomyPanel.hidden = false;
+  function handleSaveModel(e) {
+    e.preventDefault();
+    const editId = $('model-edit-id').value.trim();
+    const provider = $('model-provider').value;
+    const model_id = $('model-id-input').value.trim();
+    if (!model_id) return;
+    const meta = PROVIDER_META[provider] || PROVIDER_META.openai_compatible;
+    const base_url = meta.needsBaseUrl ? $('model-base-url').value.trim() || meta.defaultBaseUrl : '';
+    const label = $('model-label-input').value.trim() || model_id;
+    const apiKey = $('model-api-key').value.trim();
 
-  els.leaderboardBody.innerHTML = models
-    .map((m) => {
-      const d = perModel[m];
-      const bt = d.by_tier || {};
-      return `
-        <tr>
-          <th scope="row"><code>${esc(m)}</code></th>
-          <td><strong>${fmtPct(d.overall_acc)}</strong></td>
-          <td>${fmtPct(bt.EASY)}</td>
-          <td>${fmtPct(bt.MEDIUM)}</td>
-          <td>${fmtPct(bt.HARD)}</td>
-          <td>${fmtPct(d.cfs)}</td>
-          <td>${fmtPct(d.stubbornness_rate)}</td>
-          <td>${fmtPct(d.blind_acc)}</td>
-          <td>${fmtSignedPct(d.visual_gain)}</td>
-          <td>${fmtPct(d.json_compliance)}</td>
-        </tr>
-      `;
-    })
-    .join("");
+    if (editId) {
+      const idx = state.models.findIndex((m) => m.id === editId);
+      if (idx !== -1) {
+        state.models[idx] = { ...state.models[idx], provider, model_id, base_url, label };
+        if (apiKey) state.sessionKeys[editId] = apiKey;
+        else delete state.sessionKeys[editId];
+      }
+    } else {
+      const id = `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      state.models.push({ id, provider, model_id, base_url, label, selected: true });
+      if (apiKey) state.sessionKeys[id] = apiKey;
+    }
 
-  const cats = [
-    "JSON_PARSE_ERROR",
-    "VISUAL_BLINDNESS_VALVE",
-    "VISUAL_BLINDNESS_CROSSING",
-    "VISUAL_BLINDNESS_DIRECTION",
-    "SIGNAL_FLUID_CONFUSION",
-    "MULTI_HOP_REASONING_ERROR",
-  ];
-  els.taxonomyBody.innerHTML = models
-    .map((m) => {
-      const ec = perModel[m].error_counts || {};
-      const cells = cats.map((c) => `<td>${ec[c] || 0}</td>`).join("");
-      return `<tr><th scope="row"><code>${esc(m)}</code></th>${cells}</tr>`;
-    })
-    .join("");
+    persistModels();
+    $('model-dialog').close();
+    renderModelsList();
+    if ($('eval-plan-dialog').open) renderEvalPlanModal();
+  }
 
-  const charts = run.eval?.charts || [];
-  if (charts.length) {
-    els.chartsPanel.hidden = false;
-    els.chartsGrid.innerHTML = charts
+  function renderModelsList() {
+    const host = $('models-list');
+    const selectedCount = state.models.filter((m) => m.selected).length;
+    $('models-selected-count').textContent = `${selectedCount} of ${state.models.length} model${state.models.length === 1 ? '' : 's'} selected`;
+    $('open-eval-plan-btn').disabled = state.evalRunning || !state.activeRunName || state.models.length === 0;
+
+    if (!state.models.length) {
+      host.innerHTML = `
+        <div class="rounded-lg border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
+          No models configured yet. Click <strong>+ Add Model</strong> to configure Gemini, OpenRouter, OpenAI, or local models.
+        </div>`;
+      return;
+    }
+
+    host.innerHTML = state.models
+      .map((m) => {
+        const meta = PROVIDER_META[m.provider] || { name: m.provider };
+        const ks = modelKeyStatus(m);
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border ${m.selected ? 'border-signal/40 bg-sky-50/30' : 'border-slate-200 bg-white'} px-3.5 py-2.5">
+            <label class="flex items-center gap-3 cursor-pointer min-w-0 flex-1">
+              <input type="checkbox" data-toggle-model="${esc(m.id)}" ${m.selected ? 'checked' : ''}
+                class="rounded border-slate-300 text-signal focus:ring-signal" />
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-sm font-medium text-slate-900 truncate">${esc(m.label || m.model_id)}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-medium">${esc(meta.name)}</span>
+                  <span class="px-1.5 py-0.5 rounded text-[11px] font-medium ${ks.cls}">${ks.label}</span>
+                </div>
+                <div class="text-xs font-mono text-slate-500 truncate">
+                  ${esc(m.model_id)}${m.base_url ? ` · ${esc(m.base_url)}` : ''}
+                </div>
+              </div>
+            </label>
+            <div class="flex items-center gap-1">
+              <button type="button" data-edit-model="${esc(m.id)}" title="Edit model" aria-label="Edit model"
+                class="p-1.5 rounded-md text-slate-400 hover:bg-slate-100 hover:text-pipe transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487z" />
+                </svg>
+              </button>
+              <button type="button" data-del-model="${esc(m.id)}" title="Remove model" aria-label="Remove model"
+                class="p-1.5 rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                </svg>
+              </button>
+            </div>
+          </div>`;
+      })
+      .join('');
+  }
+
+  // --- Pre-Run Evaluation Plan Modal ---
+  function renderEvalPlanModal() {
+    const d = state.runData;
+    if (!d) return;
+    const tiers = [...new Set((d.diagrams || []).map((x) => x.tier))];
+    $('plan-dataset-subtitle').textContent = `${d.run_name} · ${tiers.join(', ')} · ${d.total_diagrams} diagrams · ${d.total_tasks} tasks`;
+
+    const listEl = $('plan-models-list');
+    let order = 0;
+    listEl.innerHTML = state.models
+      .map((m) => {
+        const meta = PROVIDER_META[m.provider] || { name: m.provider };
+        const ks = modelKeyStatus(m);
+        if (m.selected) order += 1;
+        return `
+          <label class="flex items-center justify-between gap-2 rounded-lg border ${m.selected ? 'border-signal/40 bg-sky-50/40' : 'border-slate-200 bg-white'} px-3 py-2 cursor-pointer text-xs">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" data-plan-toggle="${esc(m.id)}" ${m.selected ? 'checked' : ''}
+                class="rounded border-slate-300 text-signal focus:ring-signal" />
+              <span class="font-mono text-slate-400 w-4">${m.selected ? `${order}.` : '–'}</span>
+              <span class="font-medium text-slate-800 truncate">${esc(m.label || m.model_id)}</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px]">${esc(meta.name)}</span>
+            </div>
+            <span class="px-1.5 py-0.5 rounded text-[11px] font-medium ${ks.cls}">${ks.label}</span>
+          </label>`;
+      })
+      .join('');
+
+    updatePlanSummary();
+  }
+
+  function updatePlanSummary() {
+    const d = state.runData;
+    const selected = state.models.filter((m) => m.selected);
+    const blind = $('plan-blind').checked;
+    const maxCallsRaw = $('plan-max-calls').value.trim();
+    const modes = blind ? 2 : 1;
+    const perModel = (d?.total_tasks || 0) * modes;
+    const totalEvals = selected.length * perModel;
+    const missingKeys = selected.filter((m) => !modelKeyStatus(m).ok);
+
+    $('plan-start-btn').disabled = selected.length === 0 || !d || missingKeys.length > 0;
+
+    const seq = selected.length
+      ? selected.map((m) => esc(m.label || m.model_id)).join(' → ') + ' → Report & Charts'
+      : 'Select at least one model above.';
+
+    $('plan-summary-box').innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 font-medium text-slate-800">
+        <span>Execution Plan</span>
+        <span class="font-mono text-pipe">${selected.length} model${selected.length === 1 ? '' : 's'} × ${d?.total_tasks || 0} tasks × ${modes} mode${modes > 1 ? 's' : ''} = ${totalEvals} evals</span>
+      </div>
+      <div class="text-slate-600"><strong>Order:</strong> ${seq}</div>
+      <div class="text-slate-500">
+        Modes: <strong>${blind ? 'Multimodal + Text-Only Blind' : 'Multimodal only'}</strong>
+        ${maxCallsRaw !== '' ? ` · Live cap: <strong>${esc(maxCallsRaw)}</strong>` : ''}
+      </div>
+      <div class="text-slate-500">Cached task responses in <code class="font-mono">database.sqlite</code> are reused automatically.</div>
+      ${
+        missingKeys.length
+          ? `<div class="text-rose-700 font-medium pt-1">Missing API key for: ${missingKeys.map((m) => esc(m.label || m.model_id)).join(', ')}. Edit the model to enter your key before running.</div>`
+          : ''
+      }`;
+  }
+
+  // --- Dataset Loading ---
+  async function loadRuns(preferRun = null) {
+    const res = await fetch('/api/runs');
+    const data = await res.json();
+    state.runs = data.runs || [];
+
+    const sel = $('run-select');
+    if (!state.runs.length) {
+      sel.innerHTML = '<option value="">No runs yet</option>';
+      state.activeRunName = null;
+      state.runData = null;
+      renderAll();
+      return;
+    }
+
+    sel.innerHTML = state.runs
+      .map((r) => {
+        const tag = r.has_eval ? ` · ${r.models.length} model${r.models.length === 1 ? '' : 's'}` : '';
+        return `<option value="${esc(r.run_name)}">${esc(r.run_name)} (${r.total_tasks} tasks${tag})</option>`;
+      })
+      .join('');
+
+    const target =
+      (preferRun && state.runs.some((r) => r.run_name === preferRun) && preferRun) ||
+      (state.activeRunName && state.runs.some((r) => r.run_name === state.activeRunName) && state.activeRunName) ||
+      state.runs[0].run_name;
+
+    sel.value = target;
+    await loadRunData(target);
+  }
+
+  async function loadRunData(runName) {
+    if (!runName) return;
+    state.activeRunName = runName;
+    const res = await fetch(`/api/run/${encodeURIComponent(runName)}`);
+    if (!res.ok) return;
+    state.runData = await res.json();
+    state.selectedOverviewModel = null;
+    renderAll();
+  }
+
+  function renderAll() {
+    renderModelsList();
+    renderGeneratePreview();
+    renderOverview();
+    renderPairs();
+    renderTasks();
+    const meta = $('viewer-run-meta');
+    if (state.runData) {
+      meta.textContent = `${state.runData.run_name} · ${state.runData.total_diagrams} diagrams · ${state.runData.total_tasks} tasks`;
+    } else {
+      meta.textContent = '';
+    }
+  }
+
+  function renderGeneratePreview() {
+    const host = $('gen-preview');
+    const d = state.runData;
+    if (!d) {
+      host.innerHTML = `
+        <div class="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+          Click <strong>+ Generate</strong> in the header to create a synthetic P&amp;ID dataset.
+        </div>`;
+      return;
+    }
+
+    const baseDiagrams = d.diagrams.filter((x) => x.role === 'base');
+    host.innerHTML = baseDiagrams
+      .map((b) => {
+        const edit = d.diagrams.find((x) => x.role === 'edit' && x.counterfactual?.base_diagram_id === b.diagram_id);
+        const eq = b.achieved_knobs?.equipment_count ?? '-';
+        const cr = b.achieved_knobs?.crossing_count ?? '-';
+        return `
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-pipe text-white font-semibold">${esc(b.tier)}</span>
+                <span class="font-mono font-medium text-slate-800">${esc(b.diagram_id)}</span>
+                <span class="text-slate-500">${esc(b.family)}</span>
+              </div>
+              <span class="text-slate-500">${eq} equipment · ${cr} crossings</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="border border-slate-200 rounded-lg p-2 bg-slate-50">
+                <div class="text-[11px] font-medium text-slate-500 mb-1.5">Base Diagram</div>
+                <img src="${esc(b.png_url)}" alt="${esc(b.diagram_id)}"
+                  class="diagram-thumb w-full rounded bg-white border border-slate-100"
+                  data-zoom-url="${esc(b.png_url)}" data-zoom-title="${esc(b.diagram_id)} (Base)" />
+              </div>
+              ${
+                edit
+                  ? `<div class="border border-slate-200 rounded-lg p-2 bg-slate-50">
+                      <div class="text-[11px] font-medium text-slate-500 mb-1.5">Counterfactual Edit · ${esc(edit.counterfactual?.description || '')}</div>
+                      <img src="${esc(edit.png_url)}" alt="${esc(edit.diagram_id)}"
+                        class="diagram-thumb w-full rounded bg-white border border-slate-100"
+                        data-zoom-url="${esc(edit.png_url)}" data-zoom-title="${esc(edit.diagram_id)} (Edit)" />
+                    </div>`
+                  : ''
+              }
+            </div>
+          </div>`;
+      })
+      .join('');
+  }
+
+  function renderOverview() {
+    const host = $('subtab-overview');
+    const d = state.runData;
+    if (!d) {
+      host.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">Select or generate a dataset run first.</div>`;
+      return;
+    }
+
+    const ev = d.eval || {};
+    const models = ev.summary?.models || [];
+    if (!ev.has_results || !models.length) {
+      host.innerHTML = `
+        <div class="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-3">
+          <p class="text-sm text-slate-600">No evaluation results yet for <span class="font-mono font-medium">${esc(d.run_name)}</span>.</p>
+          <button id="empty-go-eval" type="button" class="px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal">
+            Configure &amp; Evaluate Models →
+          </button>
+        </div>`;
+      $('empty-go-eval')?.addEventListener('click', () => setView('evaluate'));
+      return;
+    }
+
+    const perModel = ev.summary.per_model;
+    const sortedModels = [...models].sort((a, b) => (perModel[b]?.overall_acc ?? -1) - (perModel[a]?.overall_acc ?? -1));
+    if (!state.selectedOverviewModel || !perModel[state.selectedOverviewModel]) {
+      state.selectedOverviewModel = sortedModels[0];
+    }
+
+    const activeModel = state.selectedOverviewModel;
+    const primary = perModel[activeModel];
+    const vg = primary.visual_gain;
+    const vgStr = vg === null || vg === undefined ? 'N/A' : `${vg >= 0 ? '+' : ''}${(vg * 100).toFixed(1)}%`;
+
+    const modelPills = sortedModels.length > 1
+      ? `<div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="text-slate-500 mr-1">KPI Focus:</span>
+          ${sortedModels
+            .map(
+              (m) => `<button type="button" data-kpi-model="${esc(m)}"
+                class="px-2.5 py-1 rounded-full font-mono transition-colors ${m === activeModel ? 'bg-pipe text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'}">${esc(m)}</button>`
+            )
+            .join('')}
+        </div>`
+      : '';
+
+    const kpis = [
+      { label: 'Overall Acc', value: pct(primary.overall_acc), tone: 'text-pipe', tip: 'Mean primary score across all multimodal tasks.' },
+      { label: 'CFS', value: pct(primary.cfs), tone: (primary.cfs ?? 0) >= 0.5 ? 'text-emerald-700' : 'text-pipe', tip: 'Counterfactual Flip Sensitivity: % of paired diagrams where both base and edited states are answered correctly.' },
+      { label: 'Stubbornness', value: pct(primary.stubbornness_rate), tone: (primary.stubbornness_rate ?? 0) > 0.5 ? 'text-rose-700' : 'text-pipe', tip: '% of counterfactual pairs where the model gives the exact same answer despite the valve flipping.' },
+      { label: 'Visual Gain', value: vgStr, tone: vg !== null && vg !== undefined ? (vg > 0 ? 'text-emerald-700' : vg < 0 ? 'text-rose-700' : 'text-pipe') : 'text-pipe', tip: 'Multimodal accuracy minus Text-Only Blind accuracy. Positive means the model uses the image.' },
+      { label: 'JSON Compliance', value: pct(primary.json_compliance), tone: 'text-pipe', tip: '% of responses returning valid JSON matching the requested schema.' },
+    ]
+      .map(
+        (k) => `
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center gap-1.5 text-xs text-slate-500">
+            <span>${k.label}</span>
+            ${tipHtml(k.tip)}
+          </div>
+          <div class="text-2xl font-semibold ${k.tone} mt-1">${k.value}</div>
+        </div>`
+      )
+      .join('');
+
+    const rows = sortedModels
+      .map((m, idx) => {
+        const s = perModel[m];
+        const bt = s.by_tier || {};
+        const gain = s.visual_gain === null || s.visual_gain === undefined
+          ? 'N/A'
+          : `${s.visual_gain >= 0 ? '+' : ''}${(s.visual_gain * 100).toFixed(1)}%`;
+        const isSelected = m === activeModel;
+        return `
+          <tr data-kpi-model="${esc(m)}" class="border-t border-slate-100 cursor-pointer transition-colors ${isSelected ? 'bg-sky-50/50' : 'hover:bg-slate-50'}">
+            <td class="py-2.5 pr-3 font-mono text-xs text-slate-800 whitespace-nowrap">
+              ${idx === 0 && sortedModels.length > 1 ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 align-middle"></span>' : ''}${esc(m)}
+            </td>
+            <td class="py-2.5 px-2 font-semibold text-pipe">${pct(s.overall_acc)}</td>
+            <td class="py-2.5 px-2 text-slate-700">${pct(bt.EASY)}</td>
+            <td class="py-2.5 px-2 text-slate-700">${pct(bt.MEDIUM)}</td>
+            <td class="py-2.5 px-2 text-slate-700">${pct(bt.HARD)}</td>
+            <td class="py-2.5 px-2">${pct(s.cfs)}</td>
+            <td class="py-2.5 px-2">${pct(s.stubbornness_rate)}</td>
+            <td class="py-2.5 px-2">${pct(s.blind_acc)}</td>
+            <td class="py-2.5 px-2">${gain}</td>
+            <td class="py-2.5 pl-2">${pct(s.json_compliance)}</td>
+          </tr>`;
+      })
+      .join('');
+
+    const chartsHtml = (ev.charts || [])
       .map(
         (c) => `
-        <div class="chart-card" data-chart-url="${esc(c.url)}" data-chart-name="${esc(c.name)}">
-          <img src="${esc(c.url)}" alt="${esc(c.name)}" loading="lazy" />
-          <div class="chart-title">${esc(c.name.replaceAll("_", " "))}</div>
-        </div>
-      `
+        <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-sm">
+          <img src="${esc(c.url)}" alt="${esc(c.name)}"
+            class="diagram-thumb w-full rounded"
+            data-zoom-url="${esc(c.url)}" data-zoom-title="${esc(c.name)}" />
+        </div>`
       )
-      .join("");
-    els.chartsGrid.querySelectorAll(".chart-card").forEach((card) => {
-      card.addEventListener("click", () => {
-        openImageModal(card.dataset.chartUrl, card.dataset.chartName.replaceAll("_", " "));
-      });
-    });
-  } else {
-    els.chartsPanel.hidden = true;
-  }
-}
+      .join('');
 
-function renderCfModels(pair) {
-  if (!pair.models || !pair.models.length) {
-    return `<p class="muted" style="margin-top:0.75rem;">No VLM predictions recorded for this pair yet.</p>`;
-  }
-  return `
-    <div class="cf-models-row">
-      ${pair.models
-        .map((m) => {
-          let badge = `<span class="badge badge-warn">PARTIAL</span>`;
-          if (m.cfs_pass) badge = `<span class="badge badge-pass">CFS PASS &check;</span>`;
-          else if (m.stubborn) badge = `<span class="badge badge-fail">STUBBORN (VALVE BLIND)</span>`;
-          const bPred = m.base ? JSON.stringify(m.base.parsed_json) : "N/A";
-          const ePred = m.edit ? JSON.stringify(m.edit.parsed_json) : "N/A";
-          return `
-            <div class="cf-model-chip">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.35rem;">
-                <code>${esc(m.model_id)}</code>
-                ${badge}
-              </div>
-              <div><strong>Base:</strong> <code>${esc(bPred)}</code></div>
-              <div><strong>Edit:</strong> <code>${esc(ePred)}</code></div>
-            </div>
-          `;
-        })
-        .join("")}
-    </div>
-  `;
-}
-
-function renderCounterfactuals(run) {
-  const pairs = run.pairs || [];
-  if (!pairs.length) {
-    els.cfEmpty.hidden = false;
-    els.cfSideContainer.innerHTML = "";
-    els.cfFlipContainer.innerHTML = "";
-    return;
-  }
-  els.cfEmpty.hidden = true;
-
-  // Side-by-side cards
-  els.cfSideContainer.innerHTML = pairs
-    .map((p) => {
-      const hlStyle = state.highlightValve
-        ? computeHighlightStyle(p.edit_bbox_viewbox, p.viewBox)
-        : null;
-      const hlHtml = hlStyle ? `<div class="valve-highlight" style="${hlStyle}"></div>` : "";
-      return `
-        <article class="cf-card">
-          <div class="cf-card-head">
-            <div>
-              <strong>${esc(p.pair_id)}</strong>
-              <span class="badge">${esc(p.tier)}</span>
-              <span class="badge">${esc(p.edit_type || "VALVE_STATE_FLIP")}</span>
-            </div>
-            <span class="muted">GT: <code>${esc(JSON.stringify(p.base.ground_truth))}</code> &rarr; <code>${esc(JSON.stringify(p.edit.ground_truth))}</code></span>
-          </div>
-          <p class="cf-desc">${esc(p.description || p.question)}</p>
-          <div class="cf-images-grid">
-            <div class="cf-image-box">
-              <div class="cf-image-bar">
-                <span>BASE &mdash; ${esc(p.base.diagram_id)}</span>
-                <span class="badge">${esc(JSON.stringify(p.base.ground_truth))}</span>
-              </div>
-              <div class="schematic-stage" data-zoom-src="${esc(p.base.image_url)}" data-zoom-title="BASE: ${esc(p.base.diagram_id)}" data-zoom-sub="${esc(p.base.reasoning_trace)}" data-zoom-hl="${esc(hlStyle || "")}">
-                <img src="${esc(p.base.image_url)}" alt="Base diagram ${esc(p.base.diagram_id)}" />
-                ${hlHtml}
-              </div>
-            </div>
-            <div class="cf-image-box">
-              <div class="cf-image-bar">
-                <span>EDIT &mdash; ${esc(p.edit.diagram_id)}</span>
-                <span class="badge badge-warn">${esc(JSON.stringify(p.edit.ground_truth))}</span>
-              </div>
-              <div class="schematic-stage" data-zoom-src="${esc(p.edit.image_url)}" data-zoom-title="EDIT: ${esc(p.edit.diagram_id)}" data-zoom-sub="${esc(p.edit.reasoning_trace)}" data-zoom-hl="${esc(hlStyle || "")}">
-                <img src="${esc(p.edit.image_url)}" alt="Edit diagram ${esc(p.edit.diagram_id)}" />
-                ${hlHtml}
-              </div>
-            </div>
-          </div>
-          ${renderCfModels(p)}
-        </article>
-      `;
-    })
-    .join("");
-
-  // Flip-toggle cards (instant flicker compare on same viewport)
-  els.cfFlipContainer.innerHTML = pairs
-    .map((p) => {
-      const activeRole = state.flipModeRoles[p.pair_id] || "base";
-      const cur = activeRole === "edit" ? p.edit : p.base;
-      const hlStyle = state.highlightValve
-        ? computeHighlightStyle(p.edit_bbox_viewbox, p.viewBox)
-        : null;
-      const hlHtml = hlStyle ? `<div class="valve-highlight" style="${hlStyle}"></div>` : "";
-      return `
-        <article class="cf-card">
-          <div class="cf-flip-bar">
-            <div>
-              <strong>${esc(p.pair_id)}</strong>
-              <span class="badge">${esc(p.tier)}</span>
-              <span class="badge ${activeRole === "edit" ? "badge-warn" : ""}">Viewing: ${activeRole.toUpperCase()}</span>
-            </div>
-            <button type="button" class="btn btn-primary flip-toggle-btn" data-pair-id="${esc(p.pair_id)}">
-              Flip to ${activeRole === "base" ? "EDIT" : "BASE"}
-            </button>
-          </div>
-          <p class="cf-desc">${esc(p.description || p.question)} &mdash; <strong>Ground Truth (${activeRole.toUpperCase()}):</strong> <code>${esc(JSON.stringify(cur.ground_truth))}</code></p>
-          <div class="cf-image-box" style="max-width:960px;margin:0 auto;">
-            <div class="schematic-stage" data-zoom-src="${esc(cur.image_url)}" data-zoom-title="${activeRole.toUpperCase()}: ${esc(cur.diagram_id)}" data-zoom-sub="${esc(cur.reasoning_trace)}" data-zoom-hl="${esc(hlStyle || "")}">
-              <img src="${esc(cur.image_url)}" alt="${activeRole} diagram ${esc(cur.diagram_id)}" />
-              ${hlHtml}
-            </div>
-          </div>
-          ${renderCfModels(p)}
-        </article>
-      `;
-    })
-    .join("");
-
-  document.querySelectorAll(".schematic-stage").forEach((stage) => {
-    stage.addEventListener("click", () => {
-      openImageModal(
-        stage.dataset.zoomSrc,
-        stage.dataset.zoomTitle,
-        stage.dataset.zoomSub,
-        stage.dataset.zoomHl || null
-      );
-    });
-  });
-
-  document.querySelectorAll(".flip-toggle-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const pid = btn.dataset.pairId;
-      state.flipModeRoles[pid] = state.flipModeRoles[pid] === "edit" ? "base" : "edit";
-      renderCounterfactuals(run);
-    });
-  });
-}
-
-function renderTasks(run) {
-  const tasksById = Object.fromEntries((run.tasks || []).map((t) => [t.task_id, t]));
-  const evalResults = run.eval?.results || [];
-  const mmResults = evalResults.filter((r) => r.prompt_mode === "multimodal");
-  const blindIndex = {};
-  evalResults
-    .filter((r) => r.prompt_mode === "text_only")
-    .forEach((r) => {
-      blindIndex[`${r.model_id}::${r.task_id}`] = r;
-    });
-
-  const fModel = els.filterModel.value;
-  const fTier = els.filterTier.value;
-  const fTaskType = els.filterTaskType.value;
-  const fOutcome = els.filterOutcome.value;
-  const fError = els.filterError.value;
-
-  let items = [];
-  if (mmResults.length) {
-    items = mmResults
-      .map((r) => ({ evalRec: r, task: tasksById[r.task_id] }))
-      .filter(({ evalRec, task }) => {
-        if (!task) return false;
-        if (fModel !== "ALL" && evalRec.model_id !== fModel) return false;
-        if (fTier !== "ALL" && evalRec.difficulty_tier !== fTier) return false;
-        if (fTaskType !== "ALL" && evalRec.task_type !== fTaskType) return false;
-        if (fOutcome === "FAIL" && evalRec.primary_score >= 1.0) return false;
-        if (fOutcome === "PASS" && evalRec.primary_score < 1.0) return false;
-        if (fError !== "ALL" && evalRec.error_category !== fError) return false;
-        return true;
-      });
-  } else {
-    items = (run.tasks || [])
-      .map((t) => ({ evalRec: null, task: t }))
-      .filter(({ task }) => {
-        if (fTier !== "ALL" && task.difficulty_tier !== fTier) return false;
-        if (fTaskType !== "ALL" && task.task_type !== fTaskType) return false;
-        return true;
-      });
+    host.innerHTML = `
+      ${modelPills}
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">${kpis}</div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm overflow-x-auto">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Model &amp; Tier Comparison Leaderboard</span>
+          <span class="text-[11px] text-slate-400">${sortedModels.length} model${sortedModels.length === 1 ? '' : 's'}</span>
+        </div>
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-slate-500">
+            <tr>
+              <th class="pb-2 pr-3">Model</th>
+              <th class="pb-2 px-2">Overall</th>
+              <th class="pb-2 px-2">Easy</th>
+              <th class="pb-2 px-2">Medium</th>
+              <th class="pb-2 px-2">Hard</th>
+              <th class="pb-2 px-2">CFS</th>
+              <th class="pb-2 px-2">Stubborn</th>
+              <th class="pb-2 px-2">Blind</th>
+              <th class="pb-2 px-2">Gain</th>
+              <th class="pb-2 pl-2">JSON</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      ${chartsHtml ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${chartsHtml}</div>` : ''}`;
   }
 
-  els.taskCountBadge.textContent = `${items.length} shown`;
-  if (!items.length) {
-    els.tasksGrid.innerHTML = `<div class="inline-notice">No tasks match the current filters.</div>`;
-    return;
+  function bboxStyle(pair) {
+    const vb = pair.viewBox;
+    const box = pair.edit_bbox_viewbox;
+    if (!vb || vb.length < 4 || !box || box.length < 4) return '';
+    const [vx, vy, vw, vh] = vb;
+    const [bx, by, bw, bh] = box;
+    const pad = 10;
+    const left = (((bx - pad) - vx) / vw) * 100;
+    const top = (((by - pad) - vy) / vh) * 100;
+    const width = ((bw + pad * 2) / vw) * 100;
+    const height = ((bh + pad * 2) / vh) * 100;
+    return `<div class="cf-highlight-box" style="left:${left.toFixed(2)}%;top:${top.toFixed(2)}%;width:${width.toFixed(2)}%;height:${height.toFixed(2)}%"></div>`;
   }
 
-  els.tasksGrid.innerHTML = items
-    .map(({ evalRec, task }) => {
-      let statusBadge = `<span class="badge">GROUND TRUTH</span>`;
-      let predBlock = "";
-      if (evalRec) {
-        const passed = evalRec.primary_score >= 1.0;
-        statusBadge = passed
-          ? `<span class="badge badge-pass">PASS (${evalRec.primary_score.toFixed(2)})</span>`
-          : `<span class="badge badge-fail">${esc(evalRec.error_category || "FAIL")} (${evalRec.primary_score.toFixed(2)})</span>`;
-        const blind = blindIndex[`${evalRec.model_id}::${evalRec.task_id}`];
-        const blindHtml = blind
-          ? `<div class="kv-line"><strong>Blind Baseline:</strong> <code>${esc(JSON.stringify(blind.parsed_json))}</code> (score ${blind.primary_score.toFixed(2)})</div>`
-          : "";
-        predBlock = `
-          <div class="kv-line"><strong>Model:</strong> <code>${esc(evalRec.model_id)}</code> &middot; ${(evalRec.latency_ms / 1000).toFixed(2)}s</div>
-          <div class="kv-line"><strong>Predicted:</strong> <code>${esc(JSON.stringify(evalRec.parsed_json))}</code></div>
-          ${blindHtml}
-        `;
+  function renderPairs() {
+    const host = $('subtab-pairs');
+    const pairs = state.runData?.pairs || [];
+    if (!pairs.length) {
+      host.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">No counterfactual pairs in this run.</div>`;
+      return;
+    }
+
+    host.innerHTML = pairs
+      .map((p) => {
+        const hl = bboxStyle(p);
+        const modelRows = (p.models || [])
+          .map((m) => {
+            const badge = m.cfs_pass
+              ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">CFS PASS</span>'
+              : m.stubborn
+                ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800">STUBBORN</span>'
+                : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">FAIL</span>';
+            return `
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 rounded-lg px-3 py-2 border border-slate-200">
+                <span class="font-mono font-medium text-slate-800">${esc(m.model_id)}</span>
+                <div class="flex items-center gap-3">
+                  <span>Base: <code class="font-mono">${esc(JSON.stringify(m.base?.parsed_json ?? null))}</code></span>
+                  <span>Edit: <code class="font-mono">${esc(JSON.stringify(m.edit?.parsed_json ?? null))}</code></span>
+                  ${badge}
+                </div>
+              </div>`;
+          })
+          .join('');
+
+        return `
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 text-xs">
+                <span class="px-2 py-0.5 rounded bg-pipe text-white font-semibold">${esc(p.tier)}</span>
+                <span class="font-medium text-slate-800">${esc(p.description || p.edit_type)}</span>
+              </div>
+              <span class="font-mono text-xs text-slate-500">${esc(p.pair_id)}</span>
+            </div>
+            <p class="text-xs text-slate-600">${esc(p.question)}</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-medium text-slate-700">Base</span>
+                  <span class="font-mono text-slate-500">Expected: ${esc(JSON.stringify(p.base.ground_truth))}</span>
+                </div>
+                <div class="relative border border-slate-200 rounded-lg overflow-hidden bg-white">
+                  <img src="${esc(p.base.image_url)}" alt="Base diagram" class="diagram-thumb w-full block"
+                    data-zoom-url="${esc(p.base.image_url)}" data-zoom-title="${esc(p.base.diagram_id)} (Base)" />
+                  ${hl}
+                </div>
+              </div>
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-medium text-slate-700">Edit</span>
+                  <span class="font-mono text-slate-500">Expected: ${esc(JSON.stringify(p.edit.ground_truth))}</span>
+                </div>
+                <div class="relative border border-slate-200 rounded-lg overflow-hidden bg-white">
+                  <img src="${esc(p.edit.image_url)}" alt="Edit diagram" class="diagram-thumb w-full block"
+                    data-zoom-url="${esc(p.edit.image_url)}" data-zoom-title="${esc(p.edit.diagram_id)} (Edit)" />
+                  ${hl}
+                </div>
+              </div>
+            </div>
+            ${modelRows ? `<div class="space-y-1.5 pt-1">${modelRows}</div>` : ''}
+          </div>`;
+      })
+      .join('');
+  }
+
+  function renderTasks() {
+    const list = $('tasks-list');
+    const summaryEl = $('tasks-summary-card');
+    const modelSel = $('filter-model');
+    const d = state.runData;
+    if (!d) {
+      list.innerHTML = '';
+      summaryEl.classList.add('hidden');
+      modelSel.classList.add('hidden');
+      $('tasks-count-label').textContent = '';
+      return;
+    }
+
+    const mmResults = (d.eval?.results || []).filter((r) => r.prompt_mode === 'multimodal');
+    const evalModels = [...new Set(mmResults.map((r) => r.model_id))].sort();
+    const prevModelVal = modelSel.value;
+    if (evalModels.length > 1) {
+      modelSel.classList.remove('hidden');
+      modelSel.innerHTML =
+        '<option value="">All Models (Compare)</option>' +
+        evalModels.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+      if (evalModels.includes(prevModelVal)) modelSel.value = prevModelVal;
+    } else {
+      modelSel.classList.add('hidden');
+      modelSel.value = '';
+    }
+
+    const modelF = evalModels.length === 1 ? evalModels[0] : modelSel.value;
+    const tierF = $('filter-tier').value;
+    const typeF = $('filter-type').value;
+    const statusF = $('filter-status').value;
+
+    // Group multimodal eval results by task_id -> array of results
+    const evalsByTask = new Map();
+    for (const r of mmResults) {
+      if (modelF && r.model_id !== modelF) continue;
+      if (!evalsByTask.has(r.task_id)) evalsByTask.set(r.task_id, []);
+      evalsByTask.get(r.task_id).push(r);
+    }
+
+    const allTasks = d.tasks || [];
+    const totalTasks = allTasks.length;
+    let passedCount = 0;
+    let failedCount = 0;
+    if (modelF || evalModels.length <= 1) {
+      for (const t of allTasks) {
+        const ev = (evalsByTask.get(t.task_id) || [])[0];
+        if (ev) {
+          if (ev.primary_score >= 1.0) passedCount += 1;
+          else failedCount += 1;
+        }
       }
-      return `
-        <article class="task-card">
-          <div class="task-card-top">
-            <div>
-              <strong><code>${esc(task.task_id)}</code></strong>
-              <span class="badge">${esc(task.difficulty_tier)}</span>
-              <span class="badge">${esc(task.task_type)}</span>
-            </div>
-            ${statusBadge}
-          </div>
-          <div class="task-thumb" data-zoom-src="${esc(task.image_url)}" data-zoom-title="${esc(task.task_id)}" data-zoom-sub="${esc(task.question)}">
-            <img src="${esc(task.image_url)}" alt="${esc(task.diagram_id)}" loading="lazy" />
-          </div>
-          <p class="muted">${esc(task.question)}</p>
-          <div class="task-meta-grid">
-            <div class="kv-line"><strong>Ground Truth:</strong> <code>${esc(JSON.stringify(task.ground_truth))}</code></div>
-            ${predBlock}
-            <div class="kv-line"><strong>Solver Trace:</strong> <span class="muted">${esc(task.reasoning_trace)}</span></div>
-          </div>
-        </article>
-      `;
-    })
-    .join("");
+      summaryEl.classList.remove('hidden');
+      if (passedCount + failedCount > 0) {
+        summaryEl.innerHTML = `
+          ${modelF ? `<span class="font-mono text-slate-500">${esc(modelF)}</span><span class="text-slate-300">|</span>` : ''}
+          <span class="font-medium text-emerald-700">${passedCount} passed</span>
+          <span class="text-slate-300">·</span>
+          <span class="font-medium text-rose-700">${failedCount} failed</span>
+          <span class="text-slate-300">·</span>
+          <span class="text-slate-600">${totalTasks} total tasks</span>`;
+      } else {
+        summaryEl.innerHTML = `<span class="text-slate-500">0 evaluated · ${totalTasks} total tasks</span>`;
+      }
+    } else {
+      // Multi-model summary line
+      const perModelSummary = evalModels
+        .map((m) => {
+          const rows = mmResults.filter((r) => r.model_id === m);
+          const p = rows.filter((r) => r.primary_score >= 1.0).length;
+          const f = rows.length - p;
+          return `<span class="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded px-2 py-0.5">
+            <span class="font-mono text-slate-700">${esc(m)}</span>
+            <span class="text-emerald-700 font-medium">${p} pass</span>
+            <span class="text-rose-700 font-medium">${f} fail</span>
+          </span>`;
+        })
+        .join('');
+      summaryEl.classList.remove('hidden');
+      summaryEl.innerHTML = `${perModelSummary}<span class="text-slate-500 ml-auto">${totalTasks} total tasks</span>`;
+    }
 
-  els.tasksGrid.querySelectorAll(".task-thumb").forEach((thumb) => {
-    thumb.addEventListener("click", () => {
-      openImageModal(thumb.dataset.zoomSrc, thumb.dataset.zoomTitle, thumb.dataset.zoomSub);
+    const filtered = allTasks.filter((t) => {
+      if (tierF && t.difficulty_tier !== tierF) return false;
+      if (typeF && t.task_type !== typeF) return false;
+      const evs = evalsByTask.get(t.task_id) || [];
+      if (statusF === 'pass' && !evs.some((r) => r.primary_score >= 1.0)) return false;
+      if (statusF === 'fail' && !evs.some((r) => r.primary_score < 1.0)) return false;
+      return true;
     });
-  });
-}
 
-function renderDiagrams(run) {
-  const diagrams = run.diagrams || [];
-  els.diagramCountBadge.textContent = `${diagrams.length} bundle(s)`;
-  els.diagramsGrid.innerHTML = diagrams
-    .map((d) => {
-      const k = d.achieved_knobs || {};
-      const v = d.valve_states || {};
-      return `
-        <article class="diagram-card">
-          <div class="task-card-top">
-            <div>
-              <strong><code>${esc(d.diagram_id)}</code></strong>
-              <span class="badge">${esc(d.tier)}</span>
-              <span class="badge ${d.role === "edit" ? "badge-warn" : ""}">${esc(d.role.toUpperCase())}</span>
+    $('tasks-count-label').textContent = `${filtered.length} / ${totalTasks} shown`;
+
+    if (!filtered.length) {
+      list.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 p-6 text-center text-sm text-slate-500">No matching tasks.</div>`;
+      return;
+    }
+
+    const compareMulti = !modelF && evalModels.length > 1;
+    list.innerHTML = filtered
+      .map((t) => {
+        const evs = evalsByTask.get(t.task_id) || [];
+        let cardTone = 'bg-white border-slate-200';
+        let statusTag = '';
+        let answersHtml = '';
+
+        if (!compareMulti) {
+          const ev = evs[0];
+          if (ev) {
+            if (ev.primary_score >= 1.0) {
+              cardTone = 'bg-emerald-100/75 border-emerald-300';
+            } else {
+              cardTone = 'bg-rose-100/75 border-rose-300';
+              if (ev.error_category) {
+                statusTag = `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-rose-800"><span>${esc(ev.error_category)}</span>${tipHtml(ERROR_TIPS[ev.error_category])}</span>`;
+              }
+            }
+          }
+          answersHtml = `
+            <div class="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+              <span>Expected Answer: <code class="font-mono font-semibold text-slate-900 bg-white/90 border border-slate-200 px-1.5 py-0.5 rounded">${esc(JSON.stringify(t.ground_truth))}</code></span>
+              ${ev ? `<span>Model Answer: <code class="font-mono font-semibold text-slate-900 bg-white/90 border border-slate-200 px-1.5 py-0.5 rounded">${esc(JSON.stringify(ev.parsed_json))}</code> <span class="text-slate-500">(${(ev.latency_ms / 1000).toFixed(2)}s)</span></span>` : ''}
+            </div>`;
+        } else {
+          const allPass = evs.length > 0 && evs.every((r) => r.primary_score >= 1.0);
+          const allFail = evs.length > 0 && evs.every((r) => r.primary_score < 1.0);
+          if (allPass) cardTone = 'bg-emerald-100/55 border-emerald-300';
+          else if (allFail) cardTone = 'bg-rose-100/55 border-rose-300';
+
+          const modelRows = evs
+            .map((ev) => {
+              const rowCls = ev.primary_score >= 1.0
+                ? 'bg-emerald-100/85 border-emerald-300'
+                : 'bg-rose-100/85 border-rose-300';
+              const errTag = ev.primary_score < 1.0 && ev.error_category
+                ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-rose-800"><span>${esc(ev.error_category)}</span>${tipHtml(ERROR_TIPS[ev.error_category])}</span>`
+                : '';
+              return `
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border ${rowCls} px-2.5 py-1.5 text-xs">
+                  <span class="font-mono font-medium text-slate-900">${esc(ev.model_id)}</span>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-slate-800">Model Answer: <code class="font-mono font-semibold text-slate-900 bg-white/90 px-1.5 py-0.5 rounded">${esc(JSON.stringify(ev.parsed_json))}</code></span>
+                    <span class="text-slate-500">${(ev.latency_ms / 1000).toFixed(2)}s</span>
+                    ${errTag}
+                  </div>
+                </div>`;
+            })
+            .join('');
+
+          answersHtml = `
+            <div class="text-xs text-slate-600">
+              Expected Answer: <code class="font-mono font-semibold text-slate-900 bg-white/80 border border-slate-200/70 px-1.5 py-0.5 rounded">${esc(JSON.stringify(t.ground_truth))}</code>
             </div>
-            ${d.svg_url ? `<a href="${esc(d.svg_url)}" target="_blank" rel="noopener" class="muted">Raw SVG &nearr;</a>` : ""}
-          </div>
-          <div class="task-thumb" data-zoom-src="${esc(d.png_url)}" data-zoom-title="${esc(d.diagram_id)}" data-zoom-sub="Family: ${esc(d.family)} · Seed ${esc(d.seed)}">
-            <img src="${esc(d.png_url)}" alt="${esc(d.diagram_id)}" loading="lazy" />
-          </div>
-          <div class="diagram-stats">
-            <span class="stat-pill">Family: <strong>${esc(d.family)}</strong></span>
-            <span class="stat-pill">Equipment: <strong>${k.equipment_count ?? "?"}</strong></span>
-            <span class="stat-pill">Crossings: <strong>${k.crossing_count ?? "?"}</strong></span>
-            <span class="stat-pill">Manual Valves: <strong>${v.open_manual ?? 0} open / ${v.closed_manual ?? 0} closed</strong></span>
-          </div>
-        </article>
-      `;
-    })
-    .join("");
+            ${modelRows ? `<div class="space-y-1.5 pt-0.5">${modelRows}</div>` : ''}`;
+        }
 
-  els.diagramsGrid.querySelectorAll(".task-thumb").forEach((thumb) => {
-    thumb.addEventListener("click", () => {
-      openImageModal(thumb.dataset.zoomSrc, thumb.dataset.zoomTitle, thumb.dataset.zoomSub);
+        return `
+          <div class="${cardTone} rounded-xl border p-3.5 shadow-sm flex flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2">
+                <span class="px-1.5 py-0.5 rounded bg-white/80 border border-slate-200/70 text-slate-700 font-semibold">${esc(t.difficulty_tier)}</span>
+                <span class="inline-flex items-center gap-1 font-medium text-signal">
+                  <span>${esc(t.task_type)}</span>
+                  ${tipHtml(TASK_TIPS[t.task_type])}
+                </span>
+                <span class="font-mono text-slate-400">${esc(t.task_id)}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                ${statusTag}
+                ${
+                  t.image_url
+                    ? `<button type="button" title="Inspect diagram" aria-label="Inspect diagram"
+                        class="p-1 rounded-md text-slate-400 hover:bg-white hover:text-signal transition-colors"
+                        data-zoom-url="${esc(t.image_url)}" data-zoom-title="${esc(t.diagram_id)}">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607zM10.5 7.5v6m3-3h-6" />
+                        </svg>
+                      </button>`
+                    : ''
+                }
+              </div>
+            </div>
+            <p class="text-xs text-slate-700">${esc(t.question)}</p>
+            ${answersHtml}
+          </div>`;
+      })
+      .join('');
+  }
+
+  // --- SSE Job Watcher ---
+  function watchJob(jobId, onUpdate, onDone) {
+    if (state.activeStream) {
+      state.activeStream.close();
+      state.activeStream = null;
+    }
+    const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/stream`);
+    state.activeStream = es;
+    es.onmessage = (evt) => {
+      const job = JSON.parse(evt.data);
+      onUpdate(job);
+      if (job.status !== 'running') {
+        es.close();
+        state.activeStream = null;
+        onDone(job);
+      }
+    };
+    es.onerror = () => {
+      es.close();
+      state.activeStream = null;
+    };
+  }
+
+  // --- Handlers ---
+  async function handleGenerate(e) {
+    e.preventDefault();
+    const seed = parseInt($('gen-seed').value, 10);
+    const tier = $('gen-tier').value;
+    $('generate-dialog').close();
+    $('gen-submit-btn').disabled = true;
+    $('open-generate-btn').disabled = true;
+    showRunStatus('Starting generation...', 'Running', 10, true);
+
+    const res = await fetch('/api/jobs/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seed, tier }),
     });
+    const job = await res.json();
+    if (!res.ok) {
+      showRunStatus(job.error || 'Failed to start generation', 'Error', 0, false);
+      $('gen-submit-btn').disabled = false;
+      $('open-generate-btn').disabled = false;
+      return;
+    }
+
+    watchJob(
+      job.job_id,
+      (j) => {
+        const cur = j.progress?.current || 0;
+        const tot = j.progress?.total || 1;
+        showRunStatus(j.progress?.message || 'Generating...', 'Running', Math.max(10, Math.round((cur / tot) * 100)), true);
+      },
+      async (j) => {
+        $('gen-submit-btn').disabled = false;
+        $('open-generate-btn').disabled = false;
+        if (j.status === 'completed') {
+          const r = j.result;
+          showRunStatus(
+            `Generated ${r.run_name}: ${r.total_diagrams} diagrams, ${r.total_tasks} tasks (${r.elapsed_s}s)`,
+            'Ready',
+            100,
+            false
+          );
+          await loadRuns(r.run_name);
+          setView('generate');
+        } else {
+          showRunStatus(j.error || 'Generation failed', 'Failed', 100, false);
+        }
+      }
+    );
+  }
+
+  async function handleValidate() {
+    if (!state.activeRunName) return;
+    $('validate-btn').disabled = true;
+    showRunStatus(`Validating ${state.activeRunName}...`, 'Auditing', 20, true);
+
+    const res = await fetch('/api/jobs/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ run_name: state.activeRunName }),
+    });
+    const job = await res.json();
+    if (!res.ok) {
+      showRunStatus(job.error || 'Validation failed', 'Error', 0, false);
+      $('validate-btn').disabled = false;
+      return;
+    }
+
+    watchJob(
+      job.job_id,
+      (j) => {
+        const cur = j.progress?.current || 0;
+        const tot = j.progress?.total || 1;
+        showRunStatus(j.progress?.message || 'Validating...', 'Auditing', Math.max(15, Math.round((cur / tot) * 100)), true);
+      },
+      (j) => {
+        $('validate-btn').disabled = false;
+        if (j.status === 'completed') {
+          const r = j.result;
+          const ok = r.failed === 0;
+          showRunStatus(
+            ok
+              ? `Audit passed: ${r.passed}/${r.total_checked} bundles verified (${r.elapsed_s}s)`
+              : `Audit failed: ${r.failed}/${r.total_checked} bundles had issues`,
+            ok ? 'PASS' : 'FAIL',
+            100,
+            false
+          );
+        } else {
+          showRunStatus(j.error || 'Validation error', 'Failed', 100, false);
+        }
+      }
+    );
+  }
+
+  async function handleDeleteRun() {
+    const runName = state.activeRunName;
+    if (!runName) return;
+    if (!confirm(`Delete "${runName}" diagrams and results?`)) return;
+    $('delete-run-btn').disabled = true;
+    try {
+      const res = await fetch('/api/runs/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ run_name: runName }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showRunStatus(data.error || 'Delete failed', 'Error', 0, false);
+        return;
+      }
+      showRunStatus(`Deleted ${runName} diagrams and results.`, 'Deleted', 100, false);
+      await loadRuns();
+    } finally {
+      $('delete-run-btn').disabled = false;
+    }
+  }
+
+  async function handleStartEvaluation(e) {
+    e.preventDefault();
+    if (!state.activeRunName) return;
+    const selectedModels = state.models.filter((m) => m.selected);
+    if (!selectedModels.length) return;
+
+    const payloadModels = selectedModels.map((m) => ({
+      provider: m.provider,
+      model_id: m.model_id,
+      base_url: m.base_url || null,
+      api_key: (state.sessionKeys[m.id] || '').trim() || null,
+    }));
+
+    const maxRaw = $('plan-max-calls').value.trim();
+    const body = {
+      run_name: state.activeRunName,
+      models: payloadModels,
+      include_blind_baseline: $('plan-blind').checked,
+      retry: $('plan-retry').checked,
+      rpm: parseInt($('plan-rpm').value || '14', 10),
+      temperature: parseFloat($('plan-temp').value || '0'),
+      max_output_tokens: parseInt($('plan-max-tokens').value || '32768', 10),
+      max_calls: maxRaw === '' ? null : parseInt(maxRaw, 10),
+    };
+
+    $('eval-plan-dialog').close();
+    state.evalRunning = true;
+    renderModelsList();
+    $('eval-status').classList.remove('hidden');
+    $('eval-done-cta').classList.add('hidden');
+    $('eval-log').innerHTML = '';
+    $('eval-status-msg').textContent = `Starting evaluation across ${selectedModels.length} model(s) on ${state.activeRunName}...`;
+    $('eval-thinking-badge').textContent = '';
+    $('eval-progress-bar').style.width = '5%';
+
+    const res = await fetch('/api/jobs/evaluate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const job = await res.json();
+    if (!res.ok) {
+      $('eval-status-msg').textContent = job.error || 'Failed to start evaluation';
+      state.evalRunning = false;
+      renderModelsList();
+      return;
+    }
+
+    watchJob(
+      job.job_id,
+      (j) => {
+        const cur = j.progress?.current || 0;
+        const tot = j.progress?.total || 1;
+        const think = j.progress?.thinking_chars || 0;
+        $('eval-status-msg').textContent = j.progress?.message || 'Evaluating...';
+        $('eval-thinking-badge').textContent = think > 0 ? `thinking: ${think} chars` : '';
+        $('eval-progress-bar').style.width = `${Math.max(5, Math.round((cur / tot) * 100))}%`;
+        const logEl = $('eval-log');
+        logEl.innerHTML = (j.events || [])
+          .slice(-15)
+          .map((ev) => {
+            const cls = ev.type === 'error' ? 'text-rose-400' : ev.type === 'success' ? 'text-emerald-400' : 'text-slate-300';
+            return `<div class="${cls}">${esc(ev.message)}</div>`;
+          })
+          .join('');
+        logEl.scrollTop = logEl.scrollHeight;
+      },
+      async (j) => {
+        state.evalRunning = false;
+        $('eval-thinking-badge').textContent = '';
+        if (j.status === 'completed') {
+          const r = j.result;
+          $('eval-status-msg').textContent = `Completed ${r.completed}/${r.total_planned} across ${(r.models || []).length} model(s) (${r.skipped} skipped) in ${r.elapsed_s}s`;
+          $('eval-progress-bar').style.width = '100%';
+          $('eval-done-cta').classList.remove('hidden');
+          await loadRuns(r.run_name);
+        } else {
+          $('eval-status-msg').textContent = j.error || 'Evaluation failed';
+          renderModelsList();
+        }
+      }
+    );
+  }
+
+  // --- Event Wiring ---
+  document.querySelectorAll('.nav-tab').forEach((btn) =>
+    btn.addEventListener('click', () => setView(btn.dataset.view))
+  );
+  document.querySelectorAll('.sub-tab').forEach((btn) =>
+    btn.addEventListener('click', () => setSubtab(btn.dataset.subtab))
+  );
+  $('run-select').addEventListener('change', (e) => loadRunData(e.target.value));
+  $('refresh-btn').addEventListener('click', () => loadRuns(state.activeRunName));
+  $('random-seed-btn').addEventListener('click', () => {
+    $('gen-seed').value = Math.floor(Math.random() * 900) + 10;
   });
-}
+  $('generate-form').addEventListener('submit', handleGenerate);
+  $('validate-btn').addEventListener('click', handleValidate);
+  $('delete-run-btn').addEventListener('click', handleDeleteRun);
 
-els.runSelect.addEventListener("change", () => loadRun(els.runSelect.value));
-els.refreshBtn.addEventListener("click", () => fetchRuns());
+  // Model manager events
+  $('open-add-model-btn').addEventListener('click', () => openModelDialog(null));
+  $('plan-add-model-btn').addEventListener('click', () => openModelDialog(null));
+  $('model-provider').addEventListener('change', () => updateModelDialogFields(false));
+  $('toggle-key-btn').addEventListener('click', () => {
+    const inp = $('model-api-key');
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+  });
+  $('model-form').addEventListener('submit', handleSaveModel);
 
-fetchRuns();
+  $('models-list').addEventListener('change', (e) => {
+    const chk = e.target.closest('[data-toggle-model]');
+    if (!chk) return;
+    const m = state.models.find((x) => x.id === chk.dataset.toggleModel);
+    if (m) {
+      m.selected = chk.checked;
+      persistModels();
+      renderModelsList();
+    }
+  });
+  $('models-list').addEventListener('click', (e) => {
+    const editBtn = e.target.closest('[data-edit-model]');
+    if (editBtn) {
+      openModelDialog(editBtn.dataset.editModel);
+      return;
+    }
+    const delBtn = e.target.closest('[data-del-model]');
+    if (delBtn) {
+      const id = delBtn.dataset.delModel;
+      state.models = state.models.filter((x) => x.id !== id);
+      delete state.sessionKeys[id];
+      persistModels();
+      renderModelsList();
+    }
+  });
+
+  // Pre-run plan modal events
+  $('open-eval-plan-btn').addEventListener('click', () => {
+    if (!state.activeRunName) return;
+    renderEvalPlanModal();
+    $('eval-plan-dialog').showModal();
+  });
+  $('plan-models-list').addEventListener('change', (e) => {
+    const chk = e.target.closest('[data-plan-toggle]');
+    if (!chk) return;
+    const m = state.models.find((x) => x.id === chk.dataset.planToggle);
+    if (m) {
+      m.selected = chk.checked;
+      persistModels();
+      renderModelsList();
+      renderEvalPlanModal();
+    }
+  });
+  for (const pid of ['plan-blind', 'plan-retry', 'plan-max-calls', 'plan-rpm', 'plan-temp', 'plan-max-tokens']) {
+    $(pid).addEventListener('input', updatePlanSummary);
+    $(pid).addEventListener('change', updatePlanSummary);
+  }
+  $('eval-plan-form').addEventListener('submit', handleStartEvaluation);
+
+  $('go-viewer-btn').addEventListener('click', () => {
+    setView('viewer');
+    setSubtab('overview');
+  });
+  for (const fid of ['filter-model', 'filter-tier', 'filter-type', 'filter-status']) {
+    $(fid).addEventListener('change', renderTasks);
+  }
+
+  // Modal close + backdrop-click fallback
+  for (const [dlgId, closeIds] of [
+    ['generate-dialog', ['generate-close', 'generate-cancel']],
+    ['model-dialog', ['model-close', 'model-cancel']],
+    ['eval-plan-dialog', ['plan-close', 'plan-cancel']],
+    ['zoom-dialog', ['zoom-close']],
+  ]) {
+    const dlg = $(dlgId);
+    for (const cid of closeIds) {
+      $(cid).addEventListener('click', () => dlg.close());
+    }
+    dlg.addEventListener('click', (e) => {
+      if (e.target === dlg) dlg.close();
+    });
+  }
+  $('open-generate-btn').addEventListener('click', () => $('generate-dialog').showModal());
+
+  // Global delegation: zoom, KPI model focus, outside-click dismiss of run status
+  document.addEventListener('click', (e) => {
+    const statusEl = $('gen-status');
+    const runCard = $('dataset-run-card');
+    if (
+      statusEl &&
+      !statusEl.classList.contains('hidden') &&
+      !state.runStatusBusy &&
+      runCard &&
+      !runCard.contains(e.target)
+    ) {
+      statusEl.classList.add('hidden');
+    }
+    const kpiTrigger = e.target.closest('[data-kpi-model]');
+    if (kpiTrigger) {
+      state.selectedOverviewModel = kpiTrigger.dataset.kpiModel;
+      renderOverview();
+      return;
+    }
+    const trigger = e.target.closest('[data-zoom-url]');
+    if (trigger) {
+      openZoom(trigger.dataset.zoomUrl, trigger.dataset.zoomTitle);
+    }
+  });
+
+  // Boot
+  loadSavedModels();
+  setView('generate');
+  setSubtab('overview');
+  loadRuns();
+})();

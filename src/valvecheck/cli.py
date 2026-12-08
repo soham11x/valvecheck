@@ -653,18 +653,25 @@ def viewer(
     port: int = typer.Option(8765, "--port", help="Bind port"),
     no_open: bool = typer.Option(False, "--no-open", help="Do not open the browser automatically"),
 ) -> None:
-    """Launch the lightweight read-only local Web UI viewer for demos and diagnostics."""
+    """Launch the ValveCheck Web UI (Generate, Validate, Evaluate, and Viewer)."""
     import webbrowser
 
     from valvecheck.viewer import serve_viewer
 
-    cfg = _load_cfg_or_error(config)
-    diagrams_dir = diagrams if diagrams is not None else Path(_cfg_require(cfg, "dataset", "output"))
-    results_dir = results if results is not None else Path(_cfg_require(cfg, "evaluation", "results_dir"))
+    if diagrams is not None and results is not None:
+        diagrams_dir = diagrams
+        results_dir = results
+        db_path = diagrams_dir.parent / "database.sqlite"
+    else:
+        cfg = _load_cfg_or_error(config)
+        diagrams_dir = diagrams if diagrams is not None else Path(_cfg_require(cfg, "dataset", "output"))
+        results_dir = results if results is not None else Path(_cfg_require(cfg, "evaluation", "results_dir"))
+        db_path = Path(_cfg_require(cfg, "output_dir")) / "database.sqlite"
+
     url = f"http://{host}:{port}"
 
     console.print(
-        f"[bold cyan]ValveCheck Web UI Viewer[/bold cyan] "
+        f"[bold cyan]ValveCheck Web UI[/bold cyan] "
         f"[dim]|[/dim] [link={url}]{url}[/link]\n"
         f"  [dim]diagrams:[/dim] {diagrams_dir}  [dim]|  results:[/dim] {results_dir}\n"
         f"  [dim]Press Ctrl+C to stop.[/dim]"
@@ -677,6 +684,7 @@ def viewer(
             results_dir=results_dir,
             host=host,
             port=port,
+            database_path=db_path,
         )
     except KeyboardInterrupt:
         console.print("\n[dim]Viewer stopped.[/dim]")

@@ -1,0 +1,2546 @@
+{
+  "composition": {
+    "branch_nesting_depth": 2,
+    "family": "multi_source_train",
+    "requested_knobs": {
+      "crossings": [
+        2,
+        4
+      ],
+      "equipment": [
+        8,
+        11
+      ]
+    },
+    "variants": {
+      "bypass_side": "below",
+      "downstream_order": "bypass_first",
+      "measurement": "flow",
+      "pattern": "series_blocked",
+      "sources_flipped": false
+    }
+  },
+  "diagram_id": "pid_medium_73",
+  "drawing_height": 668.4,
+  "edges": [
+    {
+      "arrow": {
+        "position": [
+          106.0,
+          168.55
+        ],
+        "rotation": -90.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L001",
+      "polyline": [
+        [
+          106.0,
+          194.7
+        ],
+        [
+          106.0,
+          142.4
+        ]
+      ],
+      "role": "sensing",
+      "source": "TK-348",
+      "source_port": "N",
+      "target": "LT-644",
+      "target_port": "S",
+      "type": "SIGNAL_LINE"
+    },
+    {
+      "arrow": {
+        "position": [
+          159.5,
+          217.2
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L002",
+      "polyline": [
+        [
+          124.0,
+          217.2
+        ],
+        [
+          195.0,
+          217.2
+        ]
+      ],
+      "role": "process",
+      "source": "TK-348",
+      "source_node": "TK-348-port-E",
+      "source_port": "E",
+      "target": "V-516",
+      "target_node": "V-516-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          382.9,
+          217.2
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L003",
+      "polyline": [
+        [
+          329.0,
+          217.2
+        ],
+        [
+          399.0,
+          217.2
+        ]
+      ],
+      "role": "process",
+      "source": "V-517",
+      "source_node": "V-517-port-E",
+      "source_port": "E",
+      "target": "P-385",
+      "target_node": "P-385-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          494.05,
+          217.2
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L004",
+      "polyline": [
+        [
+          437.0,
+          217.2
+        ],
+        [
+          507.0,
+          217.2
+        ]
+      ],
+      "role": "process",
+      "source": "P-385",
+      "source_node": "P-385-port-E",
+      "source_port": "E",
+      "target": "CV-302",
+      "target_node": "CV-302-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          574.0,
+          217.2
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L005",
+      "polyline": [
+        [
+          537.0,
+          217.2
+        ],
+        [
+          611.0,
+          217.2
+        ]
+      ],
+      "role": "process",
+      "source": "CV-302",
+      "source_node": "CV-302-port-E",
+      "source_port": "E",
+      "target": "V-518",
+      "target_node": "V-518-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          262.0,
+          217.2
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L006",
+      "polyline": [
+        [
+          225.0,
+          217.2
+        ],
+        [
+          299.0,
+          217.2
+        ]
+      ],
+      "role": "pump_source_train",
+      "source": "V-516",
+      "source_node": "V-516-port-E",
+      "source_port": "E",
+      "target": "V-517",
+      "target_node": "V-517-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          106.0,
+          406.15
+        ],
+        "rotation": -90.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L007",
+      "polyline": [
+        [
+          106.0,
+          432.3
+        ],
+        [
+          106.0,
+          380.0
+        ]
+      ],
+      "role": "sensing",
+      "source": "TK-349",
+      "source_port": "N",
+      "target": "LT-645",
+      "target_port": "S",
+      "type": "SIGNAL_LINE"
+    },
+    {
+      "arrow": {
+        "position": [
+          159.5,
+          454.8
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L008",
+      "polyline": [
+        [
+          124.0,
+          454.8
+        ],
+        [
+          195.0,
+          454.8
+        ]
+      ],
+      "role": "process",
+      "source": "TK-349",
+      "source_node": "TK-349-port-E",
+      "source_port": "E",
+      "target": "V-519",
+      "target_node": "V-519-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          397.7,
+          454.8
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L009",
+      "polyline": [
+        [
+          341.4,
+          454.8
+        ],
+        [
+          454.0,
+          454.8
+        ]
+      ],
+      "role": "process",
+      "source": "VES-193",
+      "source_node": "VES-193-port-E",
+      "source_port": "E",
+      "target": "FCV-497",
+      "target_node": "FCV-497-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          353.0,
+          316.5
+        ],
+        "rotation": -90.0,
+        "segment_index": 2
+      },
+      "direction": "source_to_target",
+      "id": "L010",
+      "polyline": [
+        [
+          324.4,
+          431.8
+        ],
+        [
+          324.4,
+          415.8
+        ],
+        [
+          353.0,
+          415.8
+        ],
+        [
+          353.0,
+          153.0
+        ],
+        [
+          324.4,
+          153.0
+        ],
+        [
+          324.4,
+          137.0
+        ]
+      ],
+      "role": "sensing",
+      "source": "VES-193",
+      "source_port": "N",
+      "target": "FT-213",
+      "target_port": "S",
+      "type": "SIGNAL_LINE"
+    },
+    {
+      "arrow": {
+        "position": [
+          397.2,
+          120.0
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L011",
+      "polyline": [
+        [
+          341.4,
+          120.0
+        ],
+        [
+          453.0,
+          120.0
+        ]
+      ],
+      "role": "measurement_signal",
+      "source": "FT-213",
+      "source_port": "E",
+      "target": "FIC-458",
+      "target_port": "W",
+      "type": "SIGNAL_LINE"
+    },
+    {
+      "arrow": {
+        "position": [
+          470.0,
+          327.0
+        ],
+        "rotation": 90.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L012",
+      "polyline": [
+        [
+          470.0,
+          137.0
+        ],
+        [
+          470.0,
+          436.8
+        ]
+      ],
+      "role": "actuation",
+      "source": "FIC-458",
+      "source_port": "S",
+      "target": "FCV-497",
+      "target_port": "N",
+      "type": "SIGNAL_LINE"
+    },
+    {
+      "arrow": {
+        "position": [
+          266.2,
+          454.8
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L013",
+      "polyline": [
+        [
+          225.0,
+          454.8
+        ],
+        [
+          307.4,
+          454.8
+        ]
+      ],
+      "role": "control_source_train",
+      "source": "V-519",
+      "source_node": "V-519-port-E",
+      "source_port": "E",
+      "target": "VES-193",
+      "target_node": "VES-193-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          719.6,
+          276.6
+        ],
+        "rotation": 90.0,
+        "segment_index": 1
+      },
+      "direction": "source_to_target",
+      "id": "L014",
+      "polyline": [
+        [
+          641.0,
+          217.2
+        ],
+        [
+          719.6,
+          217.2
+        ],
+        [
+          719.6,
+          336.0
+        ]
+      ],
+      "role": "pump_source_to_mixer",
+      "source": "V-518",
+      "source_node": "V-518-port-E",
+      "source_port": "E",
+      "target": "J-260",
+      "target_node": "J-260-port-N",
+      "target_port": "N",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          610.8,
+          352.0
+        ],
+        "rotation": 0.0,
+        "segment_index": 2
+      },
+      "direction": "source_to_target",
+      "id": "L015",
+      "polyline": [
+        [
+          486.0,
+          454.8
+        ],
+        [
+          502.0,
+          454.8
+        ],
+        [
+          502.0,
+          352.0
+        ],
+        [
+          719.6,
+          352.0
+        ],
+        [
+          719.6,
+          336.0
+        ]
+      ],
+      "role": "control_source_to_mixer",
+      "source": "FCV-497",
+      "source_node": "FCV-497-port-E",
+      "source_port": "E",
+      "target": "J-260",
+      "target_node": "J-260-port-S",
+      "target_port": "S",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          862.9,
+          336.0
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L016",
+      "polyline": [
+        [
+          823.6,
+          336.0
+        ],
+        [
+          902.2,
+          336.0
+        ]
+      ],
+      "role": "process",
+      "source": "J-261",
+      "source_node": "J-261-port-E",
+      "source_port": "E",
+      "target": "V-520",
+      "target_node": "V-520-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          966.2,
+          336.0
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L017",
+      "polyline": [
+        [
+          932.2,
+          336.0
+        ],
+        [
+          1000.2,
+          336.0
+        ]
+      ],
+      "role": "process",
+      "source": "V-520",
+      "source_node": "V-520-port-E",
+      "source_port": "E",
+      "target": "HX-320",
+      "target_node": "HX-320-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1078.5,
+          336.0
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L018",
+      "polyline": [
+        [
+          1042.2,
+          336.0
+        ],
+        [
+          1114.8,
+          336.0
+        ]
+      ],
+      "role": "process",
+      "source": "HX-320",
+      "source_node": "HX-320-port-E",
+      "source_port": "E",
+      "target": "J-262",
+      "target_node": "J-262-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          888.9,
+          454.8
+        ],
+        "rotation": 0.0,
+        "segment_index": 1
+      },
+      "direction": "source_to_target",
+      "id": "L019",
+      "polyline": [
+        [
+          823.6,
+          336.0
+        ],
+        [
+          823.6,
+          454.8
+        ],
+        [
+          954.2,
+          454.8
+        ]
+      ],
+      "role": "bypass_branch",
+      "source": "J-261",
+      "source_node": "J-261-port-S",
+      "source_port": "S",
+      "target": "V-521",
+      "target_node": "V-521-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1049.5,
+          454.8
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L020",
+      "polyline": [
+        [
+          984.2,
+          454.8
+        ],
+        [
+          1114.8,
+          454.8
+        ],
+        [
+          1114.8,
+          336.0
+        ]
+      ],
+      "role": "bypass_branch",
+      "source": "V-521",
+      "source_node": "V-521-port-E",
+      "source_port": "E",
+      "target": "J-262",
+      "target_node": "J-262-port-S",
+      "target_port": "S",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1198.0,
+          233.4
+        ],
+        "rotation": -90.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L021",
+      "polyline": [
+        [
+          1198.0,
+          336.0
+        ],
+        [
+          1198.0,
+          130.8
+        ],
+        [
+          1286.0,
+          130.8
+        ]
+      ],
+      "role": "relief_inlet",
+      "source": "J-263",
+      "source_node": "J-263-port-N",
+      "source_port": "N",
+      "target": "PSV-578",
+      "target_node": "PSV-578-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1367.6,
+          130.8
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L022",
+      "polyline": [
+        [
+          1318.0,
+          130.8
+        ],
+        [
+          1417.2,
+          130.8
+        ]
+      ],
+      "role": "relief_discharge",
+      "source": "PSV-578",
+      "source_node": "PSV-578-port-E",
+      "source_port": "E",
+      "target": "VENT-420",
+      "target_node": "VENT-420-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1267.5,
+          336.0
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L023",
+      "polyline": [
+        [
+          1198.0,
+          336.0
+        ],
+        [
+          1337.0,
+          336.0
+        ]
+      ],
+      "role": "process",
+      "source": "J-263",
+      "source_node": "J-263-port-E",
+      "source_port": "E",
+      "target": "VES-194",
+      "target_node": "VES-194-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1144.0,
+          638.4
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L024",
+      "polyline": [
+        [
+          1109.0,
+          638.4
+        ],
+        [
+          1179.0,
+          638.4
+        ]
+      ],
+      "role": "process",
+      "source": "V-522",
+      "source_node": "V-522-port-E",
+      "source_port": "E",
+      "target": "P-386",
+      "target_node": "P-386-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1252.0,
+          638.4
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L025",
+      "polyline": [
+        [
+          1217.0,
+          638.4
+        ],
+        [
+          1287.0,
+          638.4
+        ]
+      ],
+      "role": "process",
+      "source": "P-386",
+      "source_node": "P-386-port-E",
+      "source_port": "E",
+      "target": "CV-303",
+      "target_node": "CV-303-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1354.0,
+          638.4
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L026",
+      "polyline": [
+        [
+          1317.0,
+          638.4
+        ],
+        [
+          1391.0,
+          638.4
+        ]
+      ],
+      "role": "process",
+      "source": "CV-303",
+      "source_node": "CV-303-port-E",
+      "source_port": "E",
+      "target": "V-523",
+      "target_node": "V-523-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1043.0,
+          638.4
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L027",
+      "polyline": [
+        [
+          1007.0,
+          638.4
+        ],
+        [
+          1079.0,
+          638.4
+        ]
+      ],
+      "role": "transfer_suction",
+      "source": "VES-195",
+      "source_node": "VES-195-port-E",
+      "source_port": "E",
+      "target": "V-522",
+      "target_node": "V-522-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1456.5,
+          638.4
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L028",
+      "polyline": [
+        [
+          1421.0,
+          638.4
+        ],
+        [
+          1492.0,
+          638.4
+        ]
+      ],
+      "role": "transfer_discharge",
+      "source": "V-523",
+      "source_node": "V-523-port-E",
+      "source_port": "E",
+      "target": "TK-350",
+      "target_node": "TK-350-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          771.6,
+          336.0
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L029",
+      "polyline": [
+        [
+          719.6,
+          336.0
+        ],
+        [
+          823.6,
+          336.0
+        ]
+      ],
+      "role": "inter_motif",
+      "source": "J-260",
+      "source_node": "J-260-port-E",
+      "source_port": "E",
+      "target": "J-261",
+      "target_node": "J-261-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1156.4,
+          336.0
+        ],
+        "rotation": 0.0,
+        "segment_index": 0
+      },
+      "direction": "source_to_target",
+      "id": "L030",
+      "polyline": [
+        [
+          1114.8,
+          336.0
+        ],
+        [
+          1198.0,
+          336.0
+        ]
+      ],
+      "role": "inter_motif",
+      "source": "J-262",
+      "source_node": "J-262-port-E",
+      "source_port": "E",
+      "target": "J-263",
+      "target_node": "J-263-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    },
+    {
+      "arrow": {
+        "position": [
+          1155.5,
+          501.8
+        ],
+        "rotation": 180.0,
+        "segment_index": 1
+      },
+      "direction": "source_to_target",
+      "id": "L031",
+      "polyline": [
+        [
+          1354.0,
+          359.0
+        ],
+        [
+          1354.0,
+          501.8
+        ],
+        [
+          957.0,
+          501.8
+        ],
+        [
+          957.0,
+          638.4
+        ],
+        [
+          973.0,
+          638.4
+        ]
+      ],
+      "role": "inter_motif",
+      "source": "VES-194",
+      "source_node": "VES-194-port-S",
+      "source_port": "S",
+      "target": "VES-195",
+      "target_node": "VES-195-port-W",
+      "target_port": "W",
+      "type": "PROCESS_PIPE"
+    }
+  ],
+  "font_size": 22.5,
+  "jumps": [
+    {
+      "edges": [
+        "L003",
+        "L010"
+      ],
+      "gap_half": 14.0,
+      "id": "J001",
+      "jumping_edge": "L010",
+      "orientation": "vertical",
+      "position": [
+        353.0,
+        217.2
+      ],
+      "radius": 7.0
+    },
+    {
+      "edges": [
+        "L004",
+        "L012"
+      ],
+      "gap_half": 14.0,
+      "id": "J002",
+      "jumping_edge": "L012",
+      "orientation": "vertical",
+      "position": [
+        470.0,
+        217.2
+      ],
+      "radius": 7.0
+    }
+  ],
+  "junctions": [
+    {
+      "edges": [
+        "L014",
+        "L015",
+        "L029"
+      ],
+      "node": "J-260",
+      "position": [
+        719.6,
+        336.0
+      ],
+      "radius": 4.8
+    },
+    {
+      "edges": [
+        "L018",
+        "L020",
+        "L030"
+      ],
+      "node": "J-262",
+      "position": [
+        1114.8,
+        336.0
+      ],
+      "radius": 4.8
+    },
+    {
+      "edges": [
+        "L016",
+        "L019",
+        "L029"
+      ],
+      "node": "J-261",
+      "position": [
+        823.6,
+        336.0
+      ],
+      "radius": 4.8
+    },
+    {
+      "edges": [
+        "L021",
+        "L023",
+        "L030"
+      ],
+      "node": "J-263",
+      "position": [
+        1198.0,
+        336.0
+      ],
+      "radius": 4.8
+    }
+  ],
+  "legend_spec": {
+    "legend_total_height": 228.0,
+    "lsize": 21.5,
+    "note_line_step": 22.0,
+    "note_lines": [
+      "Note: Arrows show nominal direction even when a closed valve blocks passage. TX = Transmitter (L: Level, F: Flow, T: Temp, P: Pressure); C = Indicating Controller."
+    ],
+    "note_size": 21.0,
+    "note_y0": 90.0,
+    "panel_h": 214.0,
+    "panel_w": 1612.0,
+    "per_row": 7,
+    "r1_row_step": 30.0,
+    "r1_rows": [
+      [
+        [
+          "process",
+          "Process flow (dir.)",
+          52.0,
+          172.0
+        ],
+        [
+          "signal",
+          "Signal (no fluid)",
+          52.0,
+          150.0
+        ],
+        [
+          "junction",
+          "Joined pipes",
+          38.0,
+          122.0
+        ],
+        [
+          "hop",
+          "Process hop",
+          54.0,
+          120.0
+        ],
+        [
+          "signal_hop",
+          "Signal hop",
+          54.0,
+          102.0
+        ],
+        [
+          "open_valve",
+          "Open valve",
+          38.0,
+          109.0
+        ],
+        [
+          "closed_valve",
+          "Closed (blocks)",
+          38.0,
+          149.0
+        ]
+      ],
+      [
+        [
+          "check",
+          "Check (1-way)",
+          38.0,
+          138.0
+        ]
+      ]
+    ],
+    "sym_cells": [
+      [
+        "tank",
+        "Tank",
+        44.0,
+        48.0
+      ],
+      [
+        "vessel",
+        "Vessel",
+        44.0,
+        65.0
+      ],
+      [
+        "pump",
+        "Pump",
+        44.0,
+        56.0
+      ],
+      [
+        "exchanger",
+        "Exchanger",
+        44.0,
+        104.0
+      ],
+      [
+        "gate",
+        "Gate valve",
+        44.0,
+        103.0
+      ],
+      [
+        "ball",
+        "Ball valve",
+        44.0,
+        93.0
+      ],
+      [
+        "control",
+        "Control valve",
+        44.0,
+        126.0
+      ],
+      [
+        "relief",
+        "Relief valve",
+        44.0,
+        112.0
+      ],
+      [
+        "vent",
+        "Vent to atm.",
+        44.0,
+        116.0
+      ],
+      [
+        "level",
+        "Level TX (LT)",
+        44.0,
+        130.0
+      ],
+      [
+        "flow",
+        "Flow TX (FT)",
+        44.0,
+        124.0
+      ],
+      [
+        "controller",
+        "Controller (C)",
+        44.0,
+        128.0
+      ]
+    ],
+    "sym_row_step": 46.0,
+    "sym_y0": 134.0,
+    "title_w": 91.0
+  },
+  "legend_y": 754.4,
+  "long_side_px": 1500,
+  "nodes": [
+    {
+      "bbox": [
+        88.0,
+        194.2,
+        36.0,
+        46.0
+      ],
+      "boundary": "source",
+      "center": [
+        106.0,
+        217.2
+      ],
+      "dexpi_type": "Tank",
+      "id": "TK-348",
+      "label_bbox": [
+        67.5,
+        247.6,
+        77.0,
+        22.0
+      ],
+      "motif_instance_id": 0,
+      "ports": {
+        "E": {
+          "position": [
+            124.0,
+            217.2
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "N": {
+          "position": [
+            106.0,
+            194.7
+          ],
+          "role": "output",
+          "type": "SIGNAL_LINE"
+        }
+      },
+      "role": "feed_tank",
+      "tag": "TK-348",
+      "type": "tank"
+    },
+    {
+      "bbox": [
+        399.0,
+        200.2,
+        38.0,
+        34.0
+      ],
+      "center": [
+        418.0,
+        217.2
+      ],
+      "dexpi_type": "CentrifugalPump",
+      "id": "P-385",
+      "label_bbox": [
+        386.0,
+        241.6,
+        64.0,
+        22.0
+      ],
+      "motif_instance_id": 1,
+      "ports": {
+        "E": {
+          "position": [
+            437.0,
+            217.2
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            399.0,
+            217.2
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "pump",
+      "tag": "P-385",
+      "type": "pump"
+    },
+    {
+      "bbox": [
+        88.0,
+        431.8,
+        36.0,
+        46.0
+      ],
+      "boundary": "source",
+      "center": [
+        106.0,
+        454.8
+      ],
+      "dexpi_type": "Tank",
+      "id": "TK-349",
+      "label_bbox": [
+        67.5,
+        485.2,
+        77.0,
+        22.0
+      ],
+      "motif_instance_id": 2,
+      "ports": {
+        "E": {
+          "position": [
+            124.0,
+            454.8
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "N": {
+          "position": [
+            106.0,
+            432.3
+          ],
+          "role": "output",
+          "type": "SIGNAL_LINE"
+        }
+      },
+      "role": "feed_tank",
+      "tag": "TK-349",
+      "type": "tank"
+    },
+    {
+      "bbox": [
+        307.4,
+        431.8,
+        34.0,
+        46.0
+      ],
+      "center": [
+        324.4,
+        454.8
+      ],
+      "dexpi_type": "Vessel",
+      "id": "VES-193",
+      "label_bbox": [
+        277.4,
+        485.2,
+        94.0,
+        22.0
+      ],
+      "motif_instance_id": 3,
+      "ports": {
+        "E": {
+          "position": [
+            341.4,
+            454.8
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "N": {
+          "position": [
+            324.4,
+            431.8
+          ],
+          "role": "output",
+          "type": "SIGNAL_LINE"
+        },
+        "W": {
+          "position": [
+            307.4,
+            454.8
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "sensed_unit",
+      "tag": "VES-193",
+      "type": "vessel"
+    },
+    {
+      "bbox": [
+        1000.2,
+        317.0,
+        42.0,
+        38.0
+      ],
+      "center": [
+        1021.2,
+        336.0
+      ],
+      "dexpi_type": "TubularHeatExchanger",
+      "id": "HX-320",
+      "label_bbox": [
+        981.2,
+        362.4,
+        80.0,
+        22.0
+      ],
+      "motif_instance_id": 5,
+      "ports": {
+        "E": {
+          "position": [
+            1042.2,
+            336.0
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            1000.2,
+            336.0
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "exchanger",
+      "tag": "HX-320",
+      "type": "exchanger"
+    },
+    {
+      "bbox": [
+        1337.0,
+        313.0,
+        34.0,
+        46.0
+      ],
+      "center": [
+        1354.0,
+        336.0
+      ],
+      "dexpi_type": "Vessel",
+      "id": "VES-194",
+      "label_bbox": [
+        1307.0,
+        283.6,
+        94.0,
+        22.0
+      ],
+      "motif_instance_id": 6,
+      "ports": {
+        "S": {
+          "position": [
+            1354.0,
+            359.0
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            1337.0,
+            336.0
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "protected_vessel",
+      "tag": "VES-194",
+      "type": "vessel"
+    },
+    {
+      "bbox": [
+        973.0,
+        615.4,
+        34.0,
+        46.0
+      ],
+      "center": [
+        990.0,
+        638.4
+      ],
+      "dexpi_type": "Vessel",
+      "id": "VES-195",
+      "label_bbox": [
+        943.0,
+        668.8,
+        94.0,
+        22.0
+      ],
+      "motif_instance_id": 7,
+      "ports": {
+        "E": {
+          "position": [
+            1007.0,
+            638.4
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            973.0,
+            638.4
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "source_vessel",
+      "tag": "VES-195",
+      "type": "vessel"
+    },
+    {
+      "bbox": [
+        1179.0,
+        621.4,
+        38.0,
+        34.0
+      ],
+      "center": [
+        1198.0,
+        638.4
+      ],
+      "dexpi_type": "CentrifugalPump",
+      "id": "P-386",
+      "label_bbox": [
+        1166.0,
+        662.8,
+        64.0,
+        22.0
+      ],
+      "motif_instance_id": 8,
+      "ports": {
+        "E": {
+          "position": [
+            1217.0,
+            638.4
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            1179.0,
+            638.4
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "pump",
+      "tag": "P-386",
+      "type": "pump"
+    },
+    {
+      "bbox": [
+        1492.0,
+        615.4,
+        36.0,
+        46.0
+      ],
+      "boundary": "sink",
+      "center": [
+        1510.0,
+        638.4
+      ],
+      "dexpi_type": "Tank",
+      "id": "TK-350",
+      "label_bbox": [
+        1471.5,
+        668.8,
+        77.0,
+        22.0
+      ],
+      "motif_instance_id": 7,
+      "ports": {
+        "W": {
+          "position": [
+            1492.0,
+            638.4
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "receiving_tank",
+      "tag": "TK-350",
+      "type": "tank"
+    },
+    {
+      "bbox": [
+        89.0,
+        108.4,
+        34.0,
+        34.0
+      ],
+      "center": [
+        106.0,
+        125.4
+      ],
+      "dexpi_type": "ProcessInstrumentationFunction",
+      "id": "LT-644",
+      "label_bbox": [
+        69.0,
+        79.0,
+        74.0,
+        22.0
+      ],
+      "motif_instance_id": 0,
+      "ports": {
+        "S": {
+          "position": [
+            106.0,
+            142.4
+          ],
+          "role": "input",
+          "type": "SIGNAL_LINE"
+        }
+      },
+      "role": "level_transmitter",
+      "tag": "LT-644",
+      "type": "level"
+    },
+    {
+      "bbox": [
+        89.0,
+        346.0,
+        34.0,
+        34.0
+      ],
+      "center": [
+        106.0,
+        363.0
+      ],
+      "dexpi_type": "ProcessInstrumentationFunction",
+      "id": "LT-645",
+      "label_bbox": [
+        69.0,
+        316.6,
+        74.0,
+        22.0
+      ],
+      "motif_instance_id": 2,
+      "ports": {
+        "S": {
+          "position": [
+            106.0,
+            380.0
+          ],
+          "role": "input",
+          "type": "SIGNAL_LINE"
+        }
+      },
+      "role": "level_transmitter",
+      "tag": "LT-645",
+      "type": "level"
+    },
+    {
+      "bbox": [
+        307.4,
+        103.0,
+        34.0,
+        34.0
+      ],
+      "center": [
+        324.4,
+        120.0
+      ],
+      "dexpi_type": "ProcessInstrumentationFunction",
+      "id": "FT-213",
+      "label_bbox": [
+        286.9,
+        73.6,
+        75.0,
+        22.0
+      ],
+      "motif_instance_id": 3,
+      "ports": {
+        "E": {
+          "position": [
+            341.4,
+            120.0
+          ],
+          "role": "output",
+          "type": "SIGNAL_LINE"
+        },
+        "S": {
+          "position": [
+            324.4,
+            137.0
+          ],
+          "role": "input",
+          "type": "SIGNAL_LINE"
+        }
+      },
+      "role": "flow_transmitter",
+      "tag": "FT-213",
+      "type": "flow"
+    },
+    {
+      "bbox": [
+        453.0,
+        103.0,
+        34.0,
+        34.0
+      ],
+      "center": [
+        470.0,
+        120.0
+      ],
+      "dexpi_type": "ProcessInstrumentationFunction",
+      "id": "FIC-458",
+      "label_bbox": [
+        428.0,
+        73.6,
+        84.0,
+        22.0
+      ],
+      "motif_instance_id": 3,
+      "ports": {
+        "S": {
+          "position": [
+            470.0,
+            137.0
+          ],
+          "role": "output",
+          "type": "SIGNAL_LINE"
+        },
+        "W": {
+          "position": [
+            453.0,
+            120.0
+          ],
+          "role": "input",
+          "type": "SIGNAL_LINE"
+        }
+      },
+      "role": "controller",
+      "tag": "FIC-458",
+      "type": "controller"
+    },
+    {
+      "bbox": [
+        195.0,
+        208.2,
+        30.0,
+        18.0
+      ],
+      "center": [
+        210.0,
+        217.2
+      ],
+      "dexpi_type": "BallValve",
+      "id": "V-516",
+      "label_bbox": [
+        178.0,
+        233.6,
+        64.0,
+        22.0
+      ],
+      "motif_instance_id": 0,
+      "ports": {
+        "E": {
+          "position": [
+            225.0,
+            217.2
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            195.0,
+            217.2
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "tank_outlet_isolation",
+      "state": "open",
+      "tag": "V-516",
+      "type": "ball"
+    },
+    {
+      "bbox": [
+        507.0,
+        207.2,
+        30.0,
+        20.0
+      ],
+      "center": [
+        522.0,
+        217.2
+      ],
+      "dexpi_type": "CheckValve",
+      "id": "CV-302",
+      "label_bbox": [
+        482.0,
+        234.6,
+        80.0,
+        22.0
+      ],
+      "motif_instance_id": 1,
+      "orientation": "E",
+      "ports": {
+        "E": {
+          "position": [
+            537.0,
+            217.2
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            507.0,
+            217.2
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "discharge_check",
+      "tag": "CV-302",
+      "type": "check"
+    },
+    {
+      "bbox": [
+        611.0,
+        208.2,
+        30.0,
+        18.0
+      ],
+      "center": [
+        626.0,
+        217.2
+      ],
+      "dexpi_type": "BallValve",
+      "id": "V-518",
+      "label_bbox": [
+        594.0,
+        233.6,
+        64.0,
+        22.0
+      ],
+      "motif_instance_id": 1,
+      "ports": {
+        "E": {
+          "position": [
+            641.0,
+            217.2
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            611.0,
+            217.2
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "pump_discharge_isolation",
+      "state": "open",
+      "tag": "V-518",
+      "type": "ball"
+    },
+    {
+      "bbox": [
+        299.0,
+        208.2,
+        30.0,
+        18.0
+      ],
+      "center": [
+        314.0,
+        217.2
+      ],
+      "dexpi_type": "BallValve",
+      "id": "V-517",
+      "label_bbox": [
+        282.0,
+        233.6,
+        64.0,
+        22.0
+      ],
+      "motif_instance_id": 1,
+      "ports": {
+        "E": {
+          "position": [
+            329.0,
+            217.2
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            299.0,
+            217.2
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "pump_suction_isolation",
+      "state": "open",
+      "tag": "V-517",
+      "type": "ball"
+    },
+    {
+      "bbox": [
+        195.0,
+        445.8,
+        30.0,
+        18.0
+      ],
+      "center": [
+        210.0,
+        454.8
+      ],
+      "dexpi_type": "GateValve",
+      "id": "V-519",
+      "label_bbox": [
+        178.0,
+        471.2,
+        64.0,
+        22.0
+      ],
+      "motif_instance_id": 2,
+      "ports": {
+        "E": {
+          "position": [
+            225.0,
+            454.8
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            195.0,
+            454.8
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "tank_outlet_isolation",
+      "state": "open",
+      "tag": "V-519",
+      "type": "gate"
+    },
+    {
+      "bbox": [
+        454.0,
+        436.8,
+        32.0,
+        27.0
+      ],
+      "center": [
+        470.0,
+        454.8
+      ],
+      "dexpi_type": "OperatedValve",
+      "id": "FCV-497",
+      "label_bbox": [
+        423.5,
+        471.2,
+        93.0,
+        22.0
+      ],
+      "motif_instance_id": 3,
+      "ports": {
+        "E": {
+          "position": [
+            486.0,
+            454.8
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "N": {
+          "position": [
+            470.0,
+            436.8
+          ],
+          "role": "input",
+          "type": "SIGNAL_LINE"
+        },
+        "W": {
+          "position": [
+            454.0,
+            454.8
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "control_valve",
+      "state": "open",
+      "tag": "FCV-497",
+      "type": "control"
+    },
+    {
+      "bbox": [
+        719.6,
+        336.0,
+        0.0,
+        0.0
+      ],
+      "center": [
+        719.6,
+        336.0
+      ],
+      "dexpi_type": "PipeTee",
+      "id": "J-260",
+      "motif_instance_id": 4,
+      "ports": {
+        "E": {
+          "position": [
+            719.6,
+            336.0
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "N": {
+          "position": [
+            719.6,
+            336.0
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        },
+        "S": {
+          "position": [
+            719.6,
+            336.0
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "source_mixer",
+      "tag": "J-260",
+      "type": "junction"
+    },
+    {
+      "bbox": [
+        902.2,
+        327.0,
+        30.0,
+        18.0
+      ],
+      "center": [
+        917.2,
+        336.0
+      ],
+      "dexpi_type": "GateValve",
+      "id": "V-520",
+      "label_bbox": [
+        885.2,
+        352.4,
+        64.0,
+        22.0
+      ],
+      "motif_instance_id": 5,
+      "ports": {
+        "E": {
+          "position": [
+            932.2,
+            336.0
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            902.2,
+            336.0
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "exchanger_isolation",
+      "state": "open",
+      "tag": "V-520",
+      "type": "gate"
+    },
+    {
+      "bbox": [
+        1114.8,
+        336.0,
+        0.0,
+        0.0
+      ],
+      "center": [
+        1114.8,
+        336.0
+      ],
+      "dexpi_type": "PipeTee",
+      "id": "J-262",
+      "motif_instance_id": 5,
+      "ports": {
+        "E": {
+          "position": [
+            1114.8,
+            336.0
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "S": {
+          "position": [
+            1114.8,
+            336.0
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            1114.8,
+            336.0
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "bypass_merge",
+      "tag": "J-262",
+      "type": "junction"
+    },
+    {
+      "bbox": [
+        954.2,
+        445.8,
+        30.0,
+        18.0
+      ],
+      "center": [
+        969.2,
+        454.8
+      ],
+      "dexpi_type": "BallValve",
+      "id": "V-521",
+      "label_bbox": [
+        937.2,
+        471.2,
+        64.0,
+        22.0
+      ],
+      "motif_instance_id": 5,
+      "ports": {
+        "E": {
+          "position": [
+            984.2,
+            454.8
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            954.2,
+            454.8
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "bypass_isolation",
+      "state": "closed",
+      "tag": "V-521",
+      "type": "ball"
+    },
+    {
+      "bbox": [
+        1286.0,
+        112.8,
+        32.0,
+        27.0
+      ],
+      "center": [
+        1302.0,
+        130.8
+      ],
+      "dexpi_type": "SpringLoadedGlobeSafetyValve",
+      "id": "PSV-578",
+      "label_bbox": [
+        1255.0,
+        147.2,
+        94.0,
+        22.0
+      ],
+      "motif_instance_id": 6,
+      "ports": {
+        "E": {
+          "position": [
+            1318.0,
+            130.8
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            1286.0,
+            130.8
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "relief_valve",
+      "state": "open",
+      "tag": "PSV-578",
+      "type": "relief"
+    },
+    {
+      "bbox": [
+        1417.2,
+        116.8,
+        40.0,
+        14.0
+      ],
+      "boundary": "sink",
+      "center": [
+        1437.2,
+        130.8
+      ],
+      "dexpi_type": "FlowOutPipeOffPageConnector",
+      "id": "VENT-420",
+      "label_bbox": [
+        1383.2,
+        87.4,
+        108.0,
+        22.0
+      ],
+      "motif_instance_id": 6,
+      "ports": {
+        "W": {
+          "position": [
+            1417.2,
+            130.8
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "vent_sink",
+      "tag": "VENT-420",
+      "type": "vent"
+    },
+    {
+      "bbox": [
+        1287.0,
+        628.4,
+        30.0,
+        20.0
+      ],
+      "center": [
+        1302.0,
+        638.4
+      ],
+      "dexpi_type": "CheckValve",
+      "id": "CV-303",
+      "label_bbox": [
+        1262.0,
+        655.8,
+        80.0,
+        22.0
+      ],
+      "motif_instance_id": 8,
+      "orientation": "E",
+      "ports": {
+        "E": {
+          "position": [
+            1317.0,
+            638.4
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            1287.0,
+            638.4
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "discharge_check",
+      "tag": "CV-303",
+      "type": "check"
+    },
+    {
+      "bbox": [
+        1391.0,
+        629.4,
+        30.0,
+        18.0
+      ],
+      "center": [
+        1406.0,
+        638.4
+      ],
+      "dexpi_type": "GateValve",
+      "id": "V-523",
+      "label_bbox": [
+        1374.0,
+        654.8,
+        64.0,
+        22.0
+      ],
+      "motif_instance_id": 8,
+      "ports": {
+        "E": {
+          "position": [
+            1421.0,
+            638.4
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            1391.0,
+            638.4
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "pump_discharge_isolation",
+      "state": "open",
+      "tag": "V-523",
+      "type": "gate"
+    },
+    {
+      "bbox": [
+        1079.0,
+        629.4,
+        30.0,
+        18.0
+      ],
+      "center": [
+        1094.0,
+        638.4
+      ],
+      "dexpi_type": "BallValve",
+      "id": "V-522",
+      "label_bbox": [
+        1062.0,
+        654.8,
+        64.0,
+        22.0
+      ],
+      "motif_instance_id": 8,
+      "ports": {
+        "E": {
+          "position": [
+            1109.0,
+            638.4
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            1079.0,
+            638.4
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "pump_suction_isolation",
+      "state": "closed",
+      "tag": "V-522",
+      "type": "ball"
+    },
+    {
+      "bbox": [
+        823.6,
+        336.0,
+        0.0,
+        0.0
+      ],
+      "center": [
+        823.6,
+        336.0
+      ],
+      "dexpi_type": "PipeTee",
+      "id": "J-261",
+      "motif_instance_id": 5,
+      "ports": {
+        "E": {
+          "position": [
+            823.6,
+            336.0
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "S": {
+          "position": [
+            823.6,
+            336.0
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            823.6,
+            336.0
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "bypass_split",
+      "tag": "J-261",
+      "type": "junction"
+    },
+    {
+      "bbox": [
+        1198.0,
+        336.0,
+        0.0,
+        0.0
+      ],
+      "center": [
+        1198.0,
+        336.0
+      ],
+      "dexpi_type": "PipeTee",
+      "id": "J-263",
+      "motif_instance_id": 6,
+      "ports": {
+        "E": {
+          "position": [
+            1198.0,
+            336.0
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "N": {
+          "position": [
+            1198.0,
+            336.0
+          ],
+          "role": "output",
+          "type": "PROCESS_PIPE"
+        },
+        "W": {
+          "position": [
+            1198.0,
+            336.0
+          ],
+          "role": "input",
+          "type": "PROCESS_PIPE"
+        }
+      },
+      "role": "relief_tap",
+      "tag": "J-263",
+      "type": "junction"
+    }
+  ],
+  "schema_version": 4,
+  "semantic_source": "artifacts/pid_medium_73.dexpi.json",
+  "sinks": [
+    "TK-350",
+    "VENT-420"
+  ],
+  "source": "TK-348",
+  "sources": [
+    "TK-348",
+    "TK-349"
+  ],
+  "viewBox": [
+    0,
+    0,
+    1636.0,
+    998.4
+  ],
+  "visual_metrics": {
+    "font_identity": "C:\\Windows\\Fonts\\arial.ttf",
+    "font_sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404",
+    "long_side_px": 1500,
+    "measured_metrics": {
+      "instrument_cap_height_px": 14.67,
+      "legend_cap_height_px": 13.75,
+      "legend_note_cap_height_px": 13.75,
+      "min_label_clearance_px": 5.32,
+      "min_stroke_sep_px": 12.29,
+      "min_text_cap_height_px": 13.75,
+      "tag_cap_height_px": 14.67,
+      "title_cap_height_px": 15.59
+    },
+    "required_thresholds_px": {
+      "min_arrow_clearance_px": 4.0,
+      "min_label_clearance_px": 4.0,
+      "min_stroke_sep_px": 6.0,
+      "min_text_cap_height_px": 12.0
+    },
+    "scale": 0.9169
+  }
+}

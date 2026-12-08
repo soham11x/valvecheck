@@ -1,0 +1,2900 @@
+{
+  "dexpiVersion": "2.0.1",
+  "id": "pid_hard_42",
+  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/EngineeringModel",
+  "composition": {
+    "conceptualModel": {
+      "id": "plant",
+      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PlantModel",
+      "composition": {
+        "notes": [
+          {
+            "id": "TK-444-boundary",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck boundary role",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "source"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "V-358-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "V-359-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "closed"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "V-360-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "PCV-278-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "V-361-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "V-362-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "V-363-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "V-364-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "TCV-694-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "PSV-634-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "VENT-456-boundary",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck boundary role",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "sink"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "FCV-510-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "V-365-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "V-366-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "V-367-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "open"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "V-368-state",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck displayed valve state",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "closed"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "TK-445-boundary",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Note",
+            "data": {
+              "localNoteIdentifier": "ValveCheck boundary role",
+              "noteText": {
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                "data": {
+                  "singleLanguageStrings": [
+                    {
+                      "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                      "data": {
+                        "language": "en",
+                        "value": "sink"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "actuatingSystems": [
+          {
+            "id": "L011-system",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ActuatingSystem",
+            "composition": {
+              "operatedValveReference": {
+                "id": "L011-ref",
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/OperatedValveReference",
+                "reference": {
+                  "valve": "PCV-278"
+                }
+              }
+            }
+          },
+          {
+            "id": "L026-system",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ActuatingSystem",
+            "composition": {
+              "operatedValveReference": {
+                "id": "L026-ref",
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/OperatedValveReference",
+                "reference": {
+                  "valve": "TCV-694"
+                }
+              }
+            }
+          },
+          {
+            "id": "L034-system",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ActuatingSystem",
+            "composition": {
+              "operatedValveReference": {
+                "id": "L034-ref",
+                "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/OperatedValveReference",
+                "reference": {
+                  "valve": "FCV-510"
+                }
+              }
+            }
+          }
+        ],
+        "instrumentationLoopFunctions": [
+          {
+            "id": "loop-0",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/InstrumentationLoopFunction",
+            "reference": {
+              "processInstrumentationFunctions": [
+                "LT-630"
+              ]
+            },
+            "data": {
+              "instrumentationLoopFunctionNumber": "1"
+            }
+          },
+          {
+            "id": "loop-3",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/InstrumentationLoopFunction",
+            "reference": {
+              "processInstrumentationFunctions": [
+                "PT-111",
+                "PIC-316"
+              ]
+            },
+            "data": {
+              "instrumentationLoopFunctionNumber": "4"
+            }
+          },
+          {
+            "id": "loop-7",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/InstrumentationLoopFunction",
+            "reference": {
+              "processInstrumentationFunctions": [
+                "TT-622",
+                "TIC-265"
+              ]
+            },
+            "data": {
+              "instrumentationLoopFunctionNumber": "8"
+            }
+          },
+          {
+            "id": "loop-10",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/InstrumentationLoopFunction",
+            "reference": {
+              "processInstrumentationFunctions": [
+                "FT-438",
+                "FIC-174"
+              ]
+            },
+            "data": {
+              "instrumentationLoopFunctionNumber": "11"
+            }
+          },
+          {
+            "id": "loop-11",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/InstrumentationLoopFunction",
+            "reference": {
+              "processInstrumentationFunctions": [
+                "TT-623"
+              ]
+            },
+            "data": {
+              "instrumentationLoopFunctionNumber": "12"
+            }
+          }
+        ],
+        "pipingNetworkSystems": [
+          {
+            "id": "process-network",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSystem",
+            "composition": {
+              "segments": [
+                {
+                  "id": "L002-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L002",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "TK-444-nozzle-E",
+                          "sourceNode": "TK-444-port-E",
+                          "targetItem": "V-358",
+                          "targetNode": "V-358-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "V-358",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/BallValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "V-358-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "V-358-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "V-358-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "V-358"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "TK-444-nozzle-E",
+                    "sourceNode": "TK-444-port-E",
+                    "targetItem": "V-358"
+                  }
+                },
+                {
+                  "id": "L003-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L003",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "J-673",
+                          "sourceNode": "J-673-port-E",
+                          "targetItem": "V-359",
+                          "targetNode": "V-359-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "V-359",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/GateValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "V-359-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "V-359-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "V-359-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "V-359"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "J-673",
+                    "sourceNode": "J-673-port-E",
+                    "targetItem": "V-359"
+                  }
+                },
+                {
+                  "id": "L004-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L004",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "V-359",
+                          "sourceNode": "V-359-port-E",
+                          "targetItem": "HX-120-nozzle-W",
+                          "targetNode": "HX-120-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "V-359",
+                    "sourceNode": "V-359-port-E",
+                    "targetItem": "HX-120-nozzle-W",
+                    "targetNode": "HX-120-port-W"
+                  }
+                },
+                {
+                  "id": "L005-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L005",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "HX-120-nozzle-E",
+                          "sourceNode": "HX-120-port-E",
+                          "targetItem": "J-674",
+                          "targetNode": "J-674-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "J-674",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipeTee",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "J-674-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-674-port-N",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-674-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "J-674"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "HX-120-nozzle-E",
+                    "sourceNode": "HX-120-port-E",
+                    "targetItem": "J-674"
+                  }
+                },
+                {
+                  "id": "L006-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L006",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "J-673",
+                          "sourceNode": "J-673-port-N",
+                          "targetItem": "V-360",
+                          "targetNode": "V-360-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "V-360",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/GateValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "V-360-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "V-360-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "V-360-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "V-360"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "J-673",
+                    "sourceNode": "J-673-port-N",
+                    "targetItem": "V-360"
+                  }
+                },
+                {
+                  "id": "L007-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L007",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "V-360",
+                          "sourceNode": "V-360-port-E",
+                          "targetItem": "J-674",
+                          "targetNode": "J-674-port-N"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "V-360",
+                    "sourceNode": "V-360-port-E",
+                    "targetItem": "J-674",
+                    "targetNode": "J-674-port-N"
+                  }
+                },
+                {
+                  "id": "L008-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L008",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "VES-645-nozzle-E",
+                          "sourceNode": "VES-645-port-E",
+                          "targetItem": "PCV-278",
+                          "targetNode": "PCV-278-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "PCV-278",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/OperatedValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "PCV-278-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "PCV-278-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "PCV-278-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "PCV-278"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "VES-645-nozzle-E",
+                    "sourceNode": "VES-645-port-E",
+                    "targetItem": "PCV-278"
+                  }
+                },
+                {
+                  "id": "L012-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L012",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "J-674",
+                          "sourceNode": "J-674-port-E",
+                          "targetItem": "VES-645-nozzle-W",
+                          "targetNode": "VES-645-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "J-674",
+                    "sourceNode": "J-674-port-E",
+                    "targetItem": "VES-645-nozzle-W",
+                    "targetNode": "VES-645-port-W"
+                  }
+                },
+                {
+                  "id": "L013-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L013",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "V-361",
+                          "sourceNode": "V-361-port-E",
+                          "targetItem": "P-262-nozzle-W",
+                          "targetNode": "P-262-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "V-361",
+                    "sourceNode": "V-361-port-E",
+                    "targetItem": "P-262-nozzle-W",
+                    "targetNode": "P-262-port-W"
+                  }
+                },
+                {
+                  "id": "L014-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L014",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "P-262-nozzle-E",
+                          "sourceNode": "P-262-port-E",
+                          "targetItem": "CV-378",
+                          "targetNode": "CV-378-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "CV-378",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/CheckValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "CV-378-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "CV-378-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "CV-378"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "P-262-nozzle-E",
+                    "sourceNode": "P-262-port-E",
+                    "targetItem": "CV-378"
+                  }
+                },
+                {
+                  "id": "L015-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L015",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "CV-378",
+                          "sourceNode": "CV-378-port-E",
+                          "targetItem": "V-362",
+                          "targetNode": "V-362-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "V-362",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/BallValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "V-362-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "V-362-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "V-362-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "V-362"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "CV-378",
+                    "sourceNode": "CV-378-port-E",
+                    "targetItem": "V-362"
+                  }
+                },
+                {
+                  "id": "L016-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L016",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "V-363",
+                          "sourceNode": "V-363-port-E",
+                          "targetItem": "P-263-nozzle-W",
+                          "targetNode": "P-263-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "V-363",
+                    "sourceNode": "V-363-port-E",
+                    "targetItem": "P-263-nozzle-W",
+                    "targetNode": "P-263-port-W"
+                  }
+                },
+                {
+                  "id": "L017-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L017",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "P-263-nozzle-E",
+                          "sourceNode": "P-263-port-E",
+                          "targetItem": "CV-379",
+                          "targetNode": "CV-379-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "CV-379",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/CheckValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "CV-379-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "CV-379-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "CV-379"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "P-263-nozzle-E",
+                    "sourceNode": "P-263-port-E",
+                    "targetItem": "CV-379"
+                  }
+                },
+                {
+                  "id": "L018-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L018",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "CV-379",
+                          "sourceNode": "CV-379-port-E",
+                          "targetItem": "V-364",
+                          "targetNode": "V-364-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "V-364",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/BallValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "V-364-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "V-364-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "V-364-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "V-364"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "CV-379",
+                    "sourceNode": "CV-379-port-E",
+                    "targetItem": "V-364"
+                  }
+                },
+                {
+                  "id": "L019-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L019",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "J-675",
+                          "sourceNode": "J-675-port-N",
+                          "targetItem": "V-361",
+                          "targetNode": "V-361-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "V-361",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/BallValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "V-361-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "V-361-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "V-361-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "V-361"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "J-675",
+                    "sourceNode": "J-675-port-N",
+                    "targetItem": "V-361"
+                  }
+                },
+                {
+                  "id": "L020-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L020",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "V-362",
+                          "sourceNode": "V-362-port-E",
+                          "targetItem": "J-676",
+                          "targetNode": "J-676-port-N"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "J-676",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipeTee",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "J-676-port-N",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-676-port-S",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-676-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "J-676"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "V-362",
+                    "sourceNode": "V-362-port-E",
+                    "targetItem": "J-676"
+                  }
+                },
+                {
+                  "id": "L021-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L021",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "J-675",
+                          "sourceNode": "J-675-port-S",
+                          "targetItem": "V-363",
+                          "targetNode": "V-363-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "V-363",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/GateValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "V-363-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "V-363-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "V-363-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "V-363"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "J-675",
+                    "sourceNode": "J-675-port-S",
+                    "targetItem": "V-363"
+                  }
+                },
+                {
+                  "id": "L022-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L022",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "V-364",
+                          "sourceNode": "V-364-port-E",
+                          "targetItem": "J-676",
+                          "targetNode": "J-676-port-S"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "V-364",
+                    "sourceNode": "V-364-port-E",
+                    "targetItem": "J-676",
+                    "targetNode": "J-676-port-S"
+                  }
+                },
+                {
+                  "id": "L023-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L023",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "VES-646-nozzle-E",
+                          "sourceNode": "VES-646-port-E",
+                          "targetItem": "TCV-694",
+                          "targetNode": "TCV-694-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "TCV-694",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/OperatedValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "TCV-694-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "TCV-694-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "TCV-694-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "TCV-694"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "VES-646-nozzle-E",
+                    "sourceNode": "VES-646-port-E",
+                    "targetItem": "TCV-694"
+                  }
+                },
+                {
+                  "id": "L027-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L027",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "J-676",
+                          "sourceNode": "J-676-port-E",
+                          "targetItem": "VES-646-nozzle-W",
+                          "targetNode": "VES-646-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "J-676",
+                    "sourceNode": "J-676-port-E",
+                    "targetItem": "VES-646-nozzle-W",
+                    "targetNode": "VES-646-port-W"
+                  }
+                },
+                {
+                  "id": "L028-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L028",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "J-678",
+                          "sourceNode": "J-678-port-N",
+                          "targetItem": "PSV-634",
+                          "targetNode": "PSV-634-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "PSV-634",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SpringLoadedGlobeSafetyValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "PSV-634-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "PSV-634-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "PSV-634-state"
+                          ]
+                        },
+                        "data": {
+                          "positionNumber": "PSV-634"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "J-678",
+                    "sourceNode": "J-678-port-N",
+                    "targetItem": "PSV-634"
+                  }
+                },
+                {
+                  "id": "L029-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L029",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "PSV-634",
+                          "sourceNode": "PSV-634-port-E",
+                          "targetItem": "VENT-456",
+                          "targetNode": "VENT-456-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "VENT-456",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/FlowOutPipeOffPageConnector",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "VENT-456-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "VENT-456-boundary"
+                          ]
+                        },
+                        "data": {
+                          "pipeConnectorDescription": {
+                            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/MultiLanguageString",
+                            "data": {
+                              "singleLanguageStrings": [
+                                {
+                                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SingleLanguageString",
+                                  "data": {
+                                    "language": "en",
+                                    "value": "Vent to atmosphere"
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          "pipeConnectorNumber": "VENT-456"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "PSV-634",
+                    "sourceNode": "PSV-634-port-E",
+                    "targetItem": "VENT-456"
+                  }
+                },
+                {
+                  "id": "L030-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L030",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "J-678",
+                          "sourceNode": "J-678-port-E",
+                          "targetItem": "VES-647-nozzle-W",
+                          "targetNode": "VES-647-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "J-678",
+                    "sourceNode": "J-678-port-E",
+                    "targetItem": "VES-647-nozzle-W",
+                    "targetNode": "VES-647-port-W"
+                  }
+                },
+                {
+                  "id": "L031-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L031",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "VES-648-nozzle-E",
+                          "sourceNode": "VES-648-port-E",
+                          "targetItem": "FCV-510",
+                          "targetNode": "FCV-510-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "FCV-510",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/OperatedValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "FCV-510-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "FCV-510-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "FCV-510-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "FCV-510"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "VES-648-nozzle-E",
+                    "sourceNode": "VES-648-port-E",
+                    "targetItem": "FCV-510"
+                  }
+                },
+                {
+                  "id": "L035-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L035",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "V-365",
+                          "sourceNode": "V-365-port-E",
+                          "targetItem": "HX-121-nozzle-W",
+                          "targetNode": "HX-121-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "V-365",
+                    "sourceNode": "V-365-port-E",
+                    "targetItem": "HX-121-nozzle-W",
+                    "targetNode": "HX-121-port-W"
+                  }
+                },
+                {
+                  "id": "L036-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L036",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "HX-121-nozzle-E",
+                          "sourceNode": "HX-121-port-E",
+                          "targetItem": "HX-122-nozzle-W",
+                          "targetNode": "HX-122-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "HX-121-nozzle-E",
+                    "sourceNode": "HX-121-port-E",
+                    "targetItem": "HX-122-nozzle-W",
+                    "targetNode": "HX-122-port-W"
+                  }
+                },
+                {
+                  "id": "L037-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L037",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "HX-122-nozzle-E",
+                          "sourceNode": "HX-122-port-E",
+                          "targetItem": "V-366",
+                          "targetNode": "V-366-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "V-366",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/BallValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "V-366-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "V-366-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "V-366-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "V-366"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "HX-122-nozzle-E",
+                    "sourceNode": "HX-122-port-E",
+                    "targetItem": "V-366"
+                  }
+                },
+                {
+                  "id": "L039-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L039",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "V-367",
+                          "sourceNode": "V-367-port-E",
+                          "targetItem": "P-264-nozzle-W",
+                          "targetNode": "P-264-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "V-367",
+                    "sourceNode": "V-367-port-E",
+                    "targetItem": "P-264-nozzle-W",
+                    "targetNode": "P-264-port-W"
+                  }
+                },
+                {
+                  "id": "L040-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L040",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "P-264-nozzle-E",
+                          "sourceNode": "P-264-port-E",
+                          "targetItem": "CV-380",
+                          "targetNode": "CV-380-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "CV-380",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/CheckValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "CV-380-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "CV-380-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "CV-380"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "P-264-nozzle-E",
+                    "sourceNode": "P-264-port-E",
+                    "targetItem": "CV-380"
+                  }
+                },
+                {
+                  "id": "L041-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L041",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "CV-380",
+                          "sourceNode": "CV-380-port-E",
+                          "targetItem": "V-368",
+                          "targetNode": "V-368-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "V-368",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/BallValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "V-368-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "V-368-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "V-368-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "V-368"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "CV-380",
+                    "sourceNode": "CV-380-port-E",
+                    "targetItem": "V-368"
+                  }
+                },
+                {
+                  "id": "L042-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L042",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "VES-649-nozzle-E",
+                          "sourceNode": "VES-649-port-E",
+                          "targetItem": "V-367",
+                          "targetNode": "V-367-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "V-367",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/GateValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "V-367-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "V-367-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "V-367-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "V-367"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "VES-649-nozzle-E",
+                    "sourceNode": "VES-649-port-E",
+                    "targetItem": "V-367"
+                  }
+                },
+                {
+                  "id": "L043-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L043",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "V-368",
+                          "sourceNode": "V-368-port-E",
+                          "targetItem": "TK-445-nozzle-W",
+                          "targetNode": "TK-445-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "V-368",
+                    "sourceNode": "V-368-port-E",
+                    "targetItem": "TK-445-nozzle-W",
+                    "targetNode": "TK-445-port-W"
+                  }
+                },
+                {
+                  "id": "L044-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L044",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "FCV-510",
+                          "sourceNode": "FCV-510-port-E",
+                          "targetItem": "V-365",
+                          "targetNode": "V-365-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "V-365",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/BallValve",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "V-365-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "V-365-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "reference": {
+                          "referencedNotes": [
+                            "V-365-state"
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "V-365"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "FCV-510",
+                    "sourceNode": "FCV-510-port-E",
+                    "targetItem": "V-365"
+                  }
+                },
+                {
+                  "id": "L045-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L045",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "V-366",
+                          "sourceNode": "V-366-port-E",
+                          "targetItem": "VES-649-nozzle-W",
+                          "targetNode": "VES-649-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "V-366",
+                    "sourceNode": "V-366-port-E",
+                    "targetItem": "VES-649-nozzle-W",
+                    "targetNode": "VES-649-port-W"
+                  }
+                },
+                {
+                  "id": "L046-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L046",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "V-358",
+                          "sourceNode": "V-358-port-E",
+                          "targetItem": "J-672",
+                          "targetNode": "J-672-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "J-672",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipeTee",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "J-672-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-672-port-N",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-672-port-S",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "J-672"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "V-358",
+                    "sourceNode": "V-358-port-E",
+                    "targetItem": "J-672"
+                  }
+                },
+                {
+                  "id": "L047-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L047",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "J-672",
+                          "sourceNode": "J-672-port-N",
+                          "targetItem": "J-673",
+                          "targetNode": "J-673-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "J-673",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipeTee",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "J-673-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-673-port-N",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-673-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "J-673"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "J-672",
+                    "sourceNode": "J-672-port-N",
+                    "targetItem": "J-673"
+                  }
+                },
+                {
+                  "id": "L048-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L048",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "PCV-278",
+                          "sourceNode": "PCV-278-port-E",
+                          "targetItem": "J-677",
+                          "targetNode": "J-677-port-N"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "J-677",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipeTee",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "J-677-port-N",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-677-port-S",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-677-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "J-677"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "PCV-278",
+                    "sourceNode": "PCV-278-port-E",
+                    "targetItem": "J-677"
+                  }
+                },
+                {
+                  "id": "L049-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L049",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "J-672",
+                          "sourceNode": "J-672-port-S",
+                          "targetItem": "J-675",
+                          "targetNode": "J-675-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "J-675",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipeTee",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "J-675-port-N",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-675-port-S",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-675-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "J-675"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "J-672",
+                    "sourceNode": "J-672-port-S",
+                    "targetItem": "J-675"
+                  }
+                },
+                {
+                  "id": "L050-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L050",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "TCV-694",
+                          "sourceNode": "TCV-694-port-E",
+                          "targetItem": "J-677",
+                          "targetNode": "J-677-port-S"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "TCV-694",
+                    "sourceNode": "TCV-694-port-E",
+                    "targetItem": "J-677",
+                    "targetNode": "J-677-port-S"
+                  }
+                },
+                {
+                  "id": "L051-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L051",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "J-677",
+                          "sourceNode": "J-677-port-E",
+                          "targetItem": "J-678",
+                          "targetNode": "J-678-port-W"
+                        }
+                      }
+                    ],
+                    "items": [
+                      {
+                        "id": "J-678",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipeTee",
+                        "composition": {
+                          "nodes": [
+                            {
+                              "id": "J-678-port-N",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-678-port-E",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            },
+                            {
+                              "id": "J-678-port-W",
+                              "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                            }
+                          ]
+                        },
+                        "data": {
+                          "pipingComponentNumber": "J-678"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "J-677",
+                    "sourceNode": "J-677-port-E",
+                    "targetItem": "J-678"
+                  }
+                },
+                {
+                  "id": "L052-segment",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNetworkSegment",
+                  "composition": {
+                    "connections": [
+                      {
+                        "id": "L052",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Pipe",
+                        "reference": {
+                          "sourceItem": "VES-647-nozzle-S",
+                          "sourceNode": "VES-647-port-S",
+                          "targetItem": "VES-648-nozzle-W",
+                          "targetNode": "VES-648-port-W"
+                        }
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "sourceItem": "VES-647-nozzle-S",
+                    "sourceNode": "VES-647-port-S",
+                    "targetItem": "VES-648-nozzle-W",
+                    "targetNode": "VES-648-port-W"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "processInstrumentationFunctions": [
+          {
+            "id": "LT-630",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessInstrumentationFunction",
+            "composition": {
+              "processSignalGeneratingFunctions": [
+                {
+                  "id": "L001",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessSignalGeneratingFunction",
+                  "reference": {
+                    "sensingLocation": "L001-tap"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "processInstrumentationFunctionCategory": "LT",
+              "processInstrumentationFunctionNumber": "630"
+            }
+          },
+          {
+            "id": "PT-111",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessInstrumentationFunction",
+            "composition": {
+              "processSignalGeneratingFunctions": [
+                {
+                  "id": "L009",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessSignalGeneratingFunction",
+                  "reference": {
+                    "sensingLocation": "L009-tap"
+                  }
+                }
+              ],
+              "signalConveyingFunctions": [
+                {
+                  "id": "L010",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SignalLineFunction",
+                  "reference": {
+                    "source": "PT-111",
+                    "target": "PIC-316"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "processInstrumentationFunctionCategory": "PT",
+              "processInstrumentationFunctionNumber": "111"
+            }
+          },
+          {
+            "id": "PIC-316",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessInstrumentationFunction",
+            "composition": {
+              "actuatingFunctions": [
+                {
+                  "id": "L011-actuator",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ActuatingFunction",
+                  "reference": {
+                    "systems": "L011-system"
+                  }
+                }
+              ],
+              "signalConveyingFunctions": [
+                {
+                  "id": "L011",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SignalLineFunction",
+                  "reference": {
+                    "source": "PIC-316",
+                    "target": "L011-actuator"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "processInstrumentationFunctionCategory": "PIC",
+              "processInstrumentationFunctionNumber": "316"
+            }
+          },
+          {
+            "id": "TT-622",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessInstrumentationFunction",
+            "composition": {
+              "processSignalGeneratingFunctions": [
+                {
+                  "id": "L024",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessSignalGeneratingFunction",
+                  "reference": {
+                    "sensingLocation": "L024-tap"
+                  }
+                }
+              ],
+              "signalConveyingFunctions": [
+                {
+                  "id": "L025",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SignalLineFunction",
+                  "reference": {
+                    "source": "TT-622",
+                    "target": "TIC-265"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "processInstrumentationFunctionCategory": "TT",
+              "processInstrumentationFunctionNumber": "622"
+            }
+          },
+          {
+            "id": "TIC-265",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessInstrumentationFunction",
+            "composition": {
+              "actuatingFunctions": [
+                {
+                  "id": "L026-actuator",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ActuatingFunction",
+                  "reference": {
+                    "systems": "L026-system"
+                  }
+                }
+              ],
+              "signalConveyingFunctions": [
+                {
+                  "id": "L026",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SignalLineFunction",
+                  "reference": {
+                    "source": "TIC-265",
+                    "target": "L026-actuator"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "processInstrumentationFunctionCategory": "TIC",
+              "processInstrumentationFunctionNumber": "265"
+            }
+          },
+          {
+            "id": "FT-438",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessInstrumentationFunction",
+            "composition": {
+              "processSignalGeneratingFunctions": [
+                {
+                  "id": "L032",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessSignalGeneratingFunction",
+                  "reference": {
+                    "sensingLocation": "L032-tap"
+                  }
+                }
+              ],
+              "signalConveyingFunctions": [
+                {
+                  "id": "L033",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SignalLineFunction",
+                  "reference": {
+                    "source": "FT-438",
+                    "target": "FIC-174"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "processInstrumentationFunctionCategory": "FT",
+              "processInstrumentationFunctionNumber": "438"
+            }
+          },
+          {
+            "id": "FIC-174",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessInstrumentationFunction",
+            "composition": {
+              "actuatingFunctions": [
+                {
+                  "id": "L034-actuator",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ActuatingFunction",
+                  "reference": {
+                    "systems": "L034-system"
+                  }
+                }
+              ],
+              "signalConveyingFunctions": [
+                {
+                  "id": "L034",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/SignalLineFunction",
+                  "reference": {
+                    "source": "FIC-174",
+                    "target": "L034-actuator"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "processInstrumentationFunctionCategory": "FIC",
+              "processInstrumentationFunctionNumber": "174"
+            }
+          },
+          {
+            "id": "TT-623",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessInstrumentationFunction",
+            "composition": {
+              "processSignalGeneratingFunctions": [
+                {
+                  "id": "L038",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/ProcessSignalGeneratingFunction",
+                  "reference": {
+                    "sensingLocation": "L038-tap"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "processInstrumentationFunctionCategory": "TT",
+              "processInstrumentationFunctionNumber": "623"
+            }
+          }
+        ],
+        "taggedPlantItems": [
+          {
+            "id": "TK-444",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Tank",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "L001-tap",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/InstrumentNozzle",
+                  "data": {
+                    "subTagName": "instrument"
+                  }
+                },
+                {
+                  "id": "TK-444-nozzle-E",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "TK-444-port-E",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "E"
+                  }
+                }
+              ]
+            },
+            "reference": {
+              "referencedNotes": [
+                "TK-444-boundary"
+              ]
+            },
+            "data": {
+              "tagName": "TK-444"
+            }
+          },
+          {
+            "id": "HX-120",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/TubularHeatExchanger",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "HX-120-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "HX-120-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                },
+                {
+                  "id": "HX-120-nozzle-E",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "HX-120-port-E",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "E"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "tagName": "HX-120"
+            }
+          },
+          {
+            "id": "VES-645",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Vessel",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "VES-645-nozzle-E",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "VES-645-port-E",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "E"
+                  }
+                },
+                {
+                  "id": "L009-tap",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/InstrumentNozzle",
+                  "data": {
+                    "subTagName": "instrument"
+                  }
+                },
+                {
+                  "id": "VES-645-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "VES-645-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "tagName": "VES-645"
+            }
+          },
+          {
+            "id": "P-262",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/CentrifugalPump",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "P-262-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "P-262-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                },
+                {
+                  "id": "P-262-nozzle-E",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "P-262-port-E",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "E"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "tagName": "P-262"
+            }
+          },
+          {
+            "id": "P-263",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/CentrifugalPump",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "P-263-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "P-263-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                },
+                {
+                  "id": "P-263-nozzle-E",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "P-263-port-E",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "E"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "tagName": "P-263"
+            }
+          },
+          {
+            "id": "VES-646",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Vessel",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "VES-646-nozzle-E",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "VES-646-port-E",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "E"
+                  }
+                },
+                {
+                  "id": "L024-tap",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/InstrumentNozzle",
+                  "data": {
+                    "subTagName": "instrument"
+                  }
+                },
+                {
+                  "id": "VES-646-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "VES-646-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "tagName": "VES-646"
+            }
+          },
+          {
+            "id": "VES-647",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Vessel",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "VES-647-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "VES-647-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                },
+                {
+                  "id": "VES-647-nozzle-S",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "VES-647-port-S",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "S"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "tagName": "VES-647"
+            }
+          },
+          {
+            "id": "VES-648",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Vessel",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "VES-648-nozzle-E",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "VES-648-port-E",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "E"
+                  }
+                },
+                {
+                  "id": "L032-tap",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/InstrumentNozzle",
+                  "data": {
+                    "subTagName": "instrument"
+                  }
+                },
+                {
+                  "id": "VES-648-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "VES-648-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "tagName": "VES-648"
+            }
+          },
+          {
+            "id": "HX-121",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/TubularHeatExchanger",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "HX-121-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "HX-121-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                },
+                {
+                  "id": "HX-121-nozzle-E",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "HX-121-port-E",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "E"
+                  }
+                },
+                {
+                  "id": "L038-tap",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/InstrumentNozzle",
+                  "data": {
+                    "subTagName": "instrument"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "tagName": "HX-121"
+            }
+          },
+          {
+            "id": "HX-122",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/TubularHeatExchanger",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "HX-122-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "HX-122-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                },
+                {
+                  "id": "HX-122-nozzle-E",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "HX-122-port-E",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "E"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "tagName": "HX-122"
+            }
+          },
+          {
+            "id": "VES-649",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Vessel",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "VES-649-nozzle-E",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "VES-649-port-E",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "E"
+                  }
+                },
+                {
+                  "id": "VES-649-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "VES-649-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "tagName": "VES-649"
+            }
+          },
+          {
+            "id": "P-264",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/CentrifugalPump",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "P-264-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "P-264-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                },
+                {
+                  "id": "P-264-nozzle-E",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "P-264-port-E",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "E"
+                  }
+                }
+              ]
+            },
+            "data": {
+              "tagName": "P-264"
+            }
+          },
+          {
+            "id": "TK-445",
+            "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Tank",
+            "composition": {
+              "nozzles": [
+                {
+                  "id": "TK-445-nozzle-W",
+                  "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/Nozzle",
+                  "composition": {
+                    "nodes": [
+                      {
+                        "id": "TK-445-port-W",
+                        "uri": "https://pyDEXPI.org/schemas/pydexpi_2_0/PipingNode"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "subTagName": "W"
+                  }
+                }
+              ]
+            },
+            "reference": {
+              "referencedNotes": [
+                "TK-445-boundary"
+              ]
+            },
+            "data": {
+              "tagName": "TK-445"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "data": {
+    "originatingSystemName": "ValveCheck Graph-First Generator v4",
+    "originatingSystemVendorName": "Process Intelligence Research, TU Delft",
+    "originatingSystemVersion": "2.1.0"
+  }
+}

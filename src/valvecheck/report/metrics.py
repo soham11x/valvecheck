@@ -104,7 +104,7 @@ class MetricsAggregator:
             )
             diagram_crossings: dict[str, int] = {}
             for d in ds.diagrams:
-                m_path = Path(d.manifest_path)
+                m_path = Path(str(d.manifest_path).replace("\\", "/"))
                 if m_path.exists():
                     m_data = json.loads(m_path.read_text(encoding="utf-8"))
                     diagram_crossings[d.diagram_id] = int(

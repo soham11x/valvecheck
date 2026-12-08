@@ -1,18 +1,40 @@
-"""Read-only HTTP server and JSON API for the ValveCheck demo Web UI viewer."""
+"""HTTP server, JSON API, and background pipeline runner for the ValveCheck Web UI."""
 from __future__ import annotations
 
 import json
 import mimetypes
+import os
+import shutil
+import threading
+import time
 import urllib.parse
+import uuid
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from valvecheck.eval import EvalRunner, ResponseCache
+from valvecheck.generator.pipeline import dataset_run_dir, generate_dataset, resolve_tiers
+from valvecheck.report import ReportGenerator
 from valvecheck.report.metrics import MetricsAggregator
 from valvecheck.schemas import DatasetManifest, EvalResult, PairRole
+from valvecheck.validation import SVGAuditor
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+_DEFAULT_BASE_URLS: dict[str, str | None] = {
+    "gemini": None,
+    "openrouter": "https://openrouter.ai/api/v1",
+    "openai": "https://api.openai.com/v1",
+    "openai_compatible": None,
+    "local": "http://localhost:8080/v1",
+}
+
+
+def _norm_path(raw: str) -> Path:
+    return Path(str(raw).replace("\\", "/"))
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:
@@ -34,9 +56,19 @@ def _safe_rel_url(path: Path, root: Path, prefix: str) -> str | None:
 class ViewerDataStore:
     """Loads read-only dataset manifests, diagram metadata, and evaluation results."""
 
-    def __init__(self, diagrams_dir: Path, results_dir: Path) -> None:
+    def __init__(
+        self,
+        diagrams_dir: Path,
+        results_dir: Path,
+        database_path: Path | None = None,
+    ) -> None:
         self.diagrams_dir = Path(diagrams_dir)
         self.results_dir = Path(results_dir)
+        self.database_path = (
+            Path(database_path)
+            if database_path is not None
+            else self.diagrams_dir.parent / "database.sqlite"
+        )
         self._aggregator = MetricsAggregator()
 
     def _resolve_manifest_map(self) -> dict[str, Path]:
@@ -105,18 +137,18 @@ class ViewerDataStore:
         diagrams_payload: list[dict[str, Any]] = []
         diagram_lookup: dict[str, dict[str, Any]] = {}
         for d in ds.diagrams:
-            d_manifest_path = Path(d.manifest_path)
+            d_manifest_path = _norm_path(d.manifest_path)
             if not d_manifest_path.is_file():
-                d_manifest_path = mp.parent / d.manifest_path
-            d_graph_path = Path(d.graph_path)
+                d_manifest_path = mp.parent / _norm_path(d.manifest_path)
+            d_graph_path = _norm_path(d.graph_path)
             if not d_graph_path.is_file():
-                d_graph_path = mp.parent / d.graph_path
-            d_png_path = Path(d.png_path)
+                d_graph_path = mp.parent / _norm_path(d.graph_path)
+            d_png_path = _norm_path(d.png_path)
             if not d_png_path.is_file():
-                d_png_path = mp.parent / d.png_path
-            d_svg_path = Path(d.svg_path)
+                d_png_path = mp.parent / _norm_path(d.png_path)
+            d_svg_path = _norm_path(d.svg_path)
             if not d_svg_path.is_file():
-                d_svg_path = mp.parent / d.svg_path
+                d_svg_path = mp.parent / _norm_path(d.svg_path)
 
             dm = _read_json(d_manifest_path) or {}
             gm = _read_json(d_graph_path) or {}
@@ -177,9 +209,9 @@ class ViewerDataStore:
         tasks_payload: list[dict[str, Any]] = []
         tasks_by_id: dict[str, dict[str, Any]] = {}
         for t in ds.tasks:
-            img_p = Path(t.image_path)
+            img_p = _norm_path(t.image_path)
             if not img_p.is_file():
-                img_p = mp.parent / t.image_path
+                img_p = mp.parent / _norm_path(t.image_path)
             td = t.model_dump(mode="json")
             td["image_url"] = _safe_rel_url(img_p, self.diagrams_dir, "diagrams")
             tasks_payload.append(td)
@@ -304,13 +336,440 @@ class ViewerDataStore:
             return None
         return candidate
 
+    def delete_run(self, run_name: str) -> bool:
+        """Delete a dataset run folder and its matching results folder safely."""
+        mp = self._resolve_manifest_map().get(run_name)
+        if mp is None:
+            return False
+        run_dir = mp.parent.resolve()
+        diagrams_root = self.diagrams_dir.resolve()
+        try:
+            run_dir.relative_to(diagrams_root)
+        except ValueError:
+            return False
+        if run_dir == diagrams_root:
+            return False
+        if run_dir.is_dir():
+            shutil.rmtree(run_dir)
+        rdir = self._results_dir_for_run(run_name).resolve()
+        results_root = self.results_dir.resolve()
+        try:
+            rdir.relative_to(results_root)
+            if rdir.is_dir() and rdir != results_root:
+                shutil.rmtree(rdir)
+        except ValueError:
+            pass
+        return True
+
+
+class JobManager:
+    """Thread-safe background job runner for Generate, Validate, and Evaluate."""
+
+    def __init__(
+        self,
+        store: ViewerDataStore,
+        provider_factory: Any = None,
+    ) -> None:
+        self.store = store
+        self._provider_factory = provider_factory
+        self._lock = threading.Lock()
+        self._jobs: dict[str, dict[str, Any]] = {}
+        self._conds: dict[str, threading.Condition] = {}
+
+    def _create_job(self, kind: str, meta: dict[str, Any]) -> str:
+        job_id = uuid.uuid4().hex[:10]
+        job = {
+            "job_id": job_id,
+            "kind": kind,
+            "status": "running",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "finished_at": None,
+            "meta": meta,
+            "progress": {"current": 0, "total": 0, "message": "Starting...", "thinking_chars": 0},
+            "events": [],
+            "result": None,
+            "error": None,
+        }
+        with self._lock:
+            self._jobs[job_id] = job
+            self._conds[job_id] = threading.Condition(self._lock)
+        return job_id
+
+    def _push_event(
+        self,
+        job_id: str,
+        message: str,
+        *,
+        current: int | None = None,
+        total: int | None = None,
+        thinking_chars: int | None = None,
+        event_type: str = "info",
+    ) -> None:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return
+            prog = job["progress"]
+            if current is not None:
+                prog["current"] = current
+            if total is not None:
+                prog["total"] = total
+            if thinking_chars is not None:
+                prog["thinking_chars"] = thinking_chars
+            if message:
+                prog["message"] = message
+                job["events"].append(
+                    {
+                        "ts": datetime.now(timezone.utc).isoformat(),
+                        "type": event_type,
+                        "message": message,
+                    }
+                )
+                if len(job["events"]) > 80:
+                    job["events"] = job["events"][-80:]
+            cond = self._conds.get(job_id)
+            if cond is not None:
+                cond.notify_all()
+
+    def _finish_job(
+        self,
+        job_id: str,
+        *,
+        status: str,
+        result: dict[str, Any] | None = None,
+        error: str | None = None,
+    ) -> None:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return
+            job["status"] = status
+            job["finished_at"] = datetime.now(timezone.utc).isoformat()
+            job["result"] = result
+            job["error"] = error
+            if status == "completed":
+                total = job["progress"].get("total") or 1
+                job["progress"]["current"] = total
+                job["progress"]["message"] = "Completed"
+            elif error:
+                job["progress"]["message"] = error
+            cond = self._conds.get(job_id)
+            if cond is not None:
+                cond.notify_all()
+
+    def get_job(self, job_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return None
+            return json.loads(json.dumps(job))
+
+    def list_jobs(self) -> list[dict[str, Any]]:
+        with self._lock:
+            ordered = sorted(
+                self._jobs.values(),
+                key=lambda j: j["created_at"],
+                reverse=True,
+            )[:20]
+            return json.loads(json.dumps(ordered))
+
+    def wait_for_update(self, job_id: str, last_seq: int, timeout: float = 15.0) -> tuple[dict[str, Any] | None, int]:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            cond = self._conds.get(job_id)
+            if job is None or cond is None:
+                return None, last_seq
+            seq = len(job["events"]) + (1 if job["status"] != "running" else 0) + job["progress"].get("thinking_chars", 0)
+            if seq == last_seq and job["status"] == "running":
+                cond.wait(timeout=timeout)
+                seq = len(job["events"]) + (1 if job["status"] != "running" else 0) + job["progress"].get("thinking_chars", 0)
+            return json.loads(json.dumps(job)), seq
+
+    def start_generate(self, seed: int, tier: str) -> dict[str, Any]:
+        tier_label, tier_list = resolve_tiers(tier)
+        run_name = dataset_run_dir(self.store.diagrams_dir, tier_label, seed).name
+        job_id = self._create_job("generate", {"seed": seed, "tier": tier_label, "run_name": run_name})
+
+        def _worker() -> None:
+            t0 = time.perf_counter()
+            done = 0
+            total = len(tier_list)
+            self._push_event(job_id, f"Generating {run_name} ({total} tier{'s' if total > 1 else ''})...", current=0, total=total)
+
+            def _cb(ev: dict[str, Any]) -> None:
+                nonlocal done
+                st = ev.get("stage")
+                if st == "diagram_start":
+                    self._push_event(
+                        job_id,
+                        f"Building {ev.get('tier')} diagram (seed {ev.get('seed')})...",
+                        current=done,
+                        total=total,
+                    )
+                elif st == "diagram_done":
+                    done += 1
+                    self._push_event(
+                        job_id,
+                        f"Generated {ev.get('tier')} ({ev.get('family')}) — {ev.get('equipment')} eq, {ev.get('crossings')} crossings",
+                        current=done,
+                        total=total,
+                        event_type="success",
+                    )
+
+            try:
+                self.store.diagrams_dir.mkdir(parents=True, exist_ok=True)
+                ds = generate_dataset(
+                    tiers=tier_list,
+                    seed=seed,
+                    diagrams_per_tier=1,
+                    output_dir=self.store.diagrams_dir,
+                    allow_overwrite=True,
+                    progress_callback=_cb,
+                )
+                elapsed = round(time.perf_counter() - t0, 2)
+                self._finish_job(
+                    job_id,
+                    status="completed",
+                    result={
+                        "run_name": run_name,
+                        "seed": seed,
+                        "tier": tier_label,
+                        "total_diagrams": ds.total_diagrams,
+                        "total_tasks": ds.total_tasks,
+                        "elapsed_s": elapsed,
+                    },
+                )
+            except Exception as exc:
+                self._finish_job(job_id, status="failed", error=f"{type(exc).__name__}: {exc}")
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return self.get_job(job_id) or {"job_id": job_id}
+
+    def start_validate(self, run_name: str) -> dict[str, Any]:
+        mp = self.store._resolve_manifest_map().get(run_name)
+        if mp is None:
+            raise ValueError(f"Run not found: {run_name}")
+        job_id = self._create_job("validate", {"run_name": run_name})
+
+        def _worker() -> None:
+            t0 = time.perf_counter()
+            done = 0
+            raw = _read_json(mp) or {}
+            total = len(raw.get("diagrams", [])) or 1
+            self._push_event(job_id, f"Auditing {total} bundle(s) in {run_name}...", current=0, total=total)
+
+            def _cb(ev: dict[str, Any]) -> None:
+                nonlocal done
+                if ev.get("stage") == "bundle_done":
+                    done += 1
+                    ok = bool(ev.get("passed"))
+                    self._push_event(
+                        job_id,
+                        f"{'PASS' if ok else 'FAIL'} {ev.get('diagram_id')}",
+                        current=done,
+                        total=total,
+                        event_type="success" if ok else "error",
+                    )
+
+            try:
+                report = SVGAuditor().run_audit(mp, progress_callback=_cb)
+                elapsed = round(time.perf_counter() - t0, 2)
+                self._finish_job(
+                    job_id,
+                    status="completed",
+                    result={
+                        "run_name": run_name,
+                        "total_checked": report.total_checked,
+                        "passed": report.passed,
+                        "failed": report.failed,
+                        "issues": [i.model_dump(mode="json") for i in report.issues],
+                        "elapsed_s": elapsed,
+                    },
+                )
+            except Exception as exc:
+                self._finish_job(job_id, status="failed", error=f"{type(exc).__name__}: {exc}")
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return self.get_job(job_id) or {"job_id": job_id}
+
+    def start_evaluate(
+        self,
+        *,
+        run_name: str,
+        models: list[dict[str, Any]] | None = None,
+        provider: str | None = None,
+        model_id: str | None = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        include_blind_baseline: bool = True,
+        max_calls: int | None = None,
+        rpm: int = 14,
+        temperature: float = 0.0,
+        max_output_tokens: int = 32768,
+        retry: bool = True,
+    ) -> dict[str, Any]:
+        mp = self.store._resolve_manifest_map().get(run_name)
+        if mp is None:
+            raise ValueError(f"Run not found: {run_name}")
+
+        raw_models: list[dict[str, Any]] = []
+        if models is not None:
+            raw_models = list(models)
+        elif provider and model_id:
+            raw_models = [
+                {
+                    "provider": provider,
+                    "model_id": model_id,
+                    "api_key": api_key,
+                    "base_url": base_url,
+                }
+            ]
+        if not raw_models:
+            raise ValueError("At least one model must be selected for evaluation")
+
+        model_cfgs: list[dict[str, Any]] = []
+        model_ids: list[str] = []
+        for idx_m, m in enumerate(raw_models, start=1):
+            prov = str(m.get("provider", "")).strip().lower()
+            if prov not in _DEFAULT_BASE_URLS:
+                raise ValueError(f"Model #{idx_m}: unsupported provider '{m.get('provider')}'")
+            mid = str(m.get("model_id", "")).strip()
+            if not mid:
+                raise ValueError(f"Model #{idx_m}: model_id is required")
+            resolved_base_url = str(m.get("base_url") or "").strip() or _DEFAULT_BASE_URLS[prov]
+            if prov in ("openrouter", "openai", "openai_compatible") and not resolved_base_url:
+                raise ValueError(f"Model '{mid}': base_url is required for provider '{prov}'")
+            raw_key = m.get("api_key")
+            cleaned_key = raw_key.strip() if isinstance(raw_key, str) else ""
+            if prov != "local" and not cleaned_key:
+                raise ValueError(f"Model '{mid}': api_key is required for provider '{prov}'")
+            cfg: dict[str, Any] = {
+                "enabled": True,
+                "provider": prov,
+                "model_id": mid,
+                "base_url": resolved_base_url,
+                "api_key_env": None,
+            }
+            if cleaned_key:
+                # Held strictly in-memory for this job; never persisted to disk or DB.
+                cfg["api_key"] = cleaned_key
+            model_cfgs.append(cfg)
+            model_ids.append(mid)
+
+        job_id = self._create_job(
+            "evaluate",
+            {
+                "run_name": run_name,
+                "models": model_ids,
+                "include_blind_baseline": include_blind_baseline,
+                "rpm": rpm,
+                "temperature": temperature,
+                "max_output_tokens": max_output_tokens,
+            },
+        )
+
+        def _worker() -> None:
+            t0 = time.perf_counter()
+            run_results_dir = self.store._results_dir_for_run(run_name)
+            eval_jsonl = run_results_dir / "eval_results.jsonl"
+            thinking_chars = 0
+
+            def _cb(ev: dict[str, Any]) -> None:
+                nonlocal thinking_chars
+                st = ev.get("stage")
+                if st == "plan_ready":
+                    self._push_event(
+                        job_id,
+                        f"Planned {ev['total_planned']} evaluations across {len(model_ids)} model(s) "
+                        f"({ev['cached']} cached, {ev['uncached']} live)",
+                        current=0,
+                        total=max(int(ev["total_planned"]), 1),
+                    )
+                elif st == "item_start":
+                    thinking_chars = 0
+                    self._push_event(
+                        job_id,
+                        f"[{ev['idx']}/{ev['total']}] {ev['model_id']} · {ev['task_id']} ({ev['mode']})...",
+                        current=int(ev["idx"]) - 1,
+                        total=int(ev["total"]),
+                        thinking_chars=0,
+                    )
+                elif st == "item_reasoning":
+                    thinking_chars += len(str(ev.get("chunk", "")))
+                    self._push_event(job_id, "", thinking_chars=thinking_chars)
+                elif st == "item_done":
+                    elapsed_s = float(ev.get("latency_ms", 0)) / 1000.0
+                    src = "CACHED" if ev.get("source") == "cached" else f"{elapsed_s:.2f}s"
+                    score = f"{ev['primary_score']:.2f}" if ev.get("parse_success") else "JSON_ERR"
+                    self._push_event(
+                        job_id,
+                        f"[{ev['idx']}/{ev['total']}] {ev['model_id']} · {ev['task_id']} ({ev['mode']}) · {src} · score={score}",
+                        current=int(ev["idx"]),
+                        total=int(ev["total"]),
+                        thinking_chars=0,
+                        event_type="success" if ev.get("primary_score", 0) >= 1.0 else "info",
+                    )
+                elif st == "item_skipped":
+                    self._push_event(
+                        job_id,
+                        f"[{ev['idx']}/{ev['total']}] {ev['model_id']} · Skipped {ev['task_id']} — {ev.get('error')}",
+                        current=int(ev["idx"]),
+                        total=int(ev["total"]),
+                        thinking_chars=0,
+                        event_type="error",
+                    )
+
+            try:
+                runner = EvalRunner(
+                    cache=ResponseCache(self.store.database_path),
+                    rpm=max(0, int(rpm)),
+                    provider_factory=self._provider_factory,
+                )
+                results = runner.run(
+                    manifest_path=mp,
+                    output_jsonl=eval_jsonl,
+                    models=model_cfgs,
+                    include_blind_baseline=include_blind_baseline,
+                    max_calls=max_calls,
+                    temperature=float(temperature),
+                    max_output_tokens=int(max_output_tokens),
+                    retry=retry,
+                    progress_callback=_cb,
+                )
+
+                ReportGenerator().generate(
+                    results_jsonl=eval_jsonl,
+                    output_dir=run_results_dir,
+                    manifest_path=mp,
+                )
+                elapsed = round(time.perf_counter() - t0, 2)
+                summary = getattr(runner, "last_run_summary", {})
+                self._finish_job(
+                    job_id,
+                    status="completed",
+                    result={
+                        "run_name": run_name,
+                        "models": model_ids,
+                        "completed": len(results),
+                        "skipped": summary.get("skipped", 0),
+                        "total_planned": summary.get("total_planned", len(results)),
+                        "elapsed_s": elapsed,
+                    },
+                )
+            except Exception as exc:
+                self._finish_job(job_id, status="failed", error=f"{type(exc).__name__}: {exc}")
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return self.get_job(job_id) or {"job_id": job_id}
+
 
 def dispatch_request(
     store: ViewerDataStore,
     raw_path: str,
     static_dir: Path = STATIC_DIR,
+    jobs: JobManager | None = None,
 ) -> tuple[int, str, bytes]:
-    """Pure read-only HTTP GET router returning (status_code, content_type, body_bytes)."""
+    """Pure HTTP GET router returning (status_code, content_type, body_bytes)."""
     parsed = urllib.parse.urlsplit(raw_path)
     path = urllib.parse.unquote(parsed.path)
 
@@ -335,6 +794,8 @@ def dispatch_request(
         return _static_resp("index.html")
     if path.startswith("/static/"):
         return _static_resp(path[len("/static/"):])
+    if path == "/api/health":
+        return _json_resp({"status": "ok"})
     if path == "/api/runs":
         return _json_resp(
             {
@@ -349,6 +810,14 @@ def dispatch_request(
         if data is None:
             return _json_resp({"error": f"Run not found: {run_name}"}, status=HTTPStatus.NOT_FOUND)
         return _json_resp(data)
+    if path == "/api/jobs" and jobs is not None:
+        return _json_resp({"jobs": jobs.list_jobs()})
+    if path.startswith("/api/jobs/") and jobs is not None:
+        job_id = path[len("/api/jobs/"):].strip("/")
+        job = jobs.get_job(job_id)
+        if job is None:
+            return _json_resp({"error": f"Job not found: {job_id}"}, status=HTTPStatus.NOT_FOUND)
+        return _json_resp(job)
     if path.startswith("/files/"):
         rest = path[len("/files/"):]
         parts = rest.split("/", 1)
@@ -364,19 +833,157 @@ def dispatch_request(
     return _json_resp({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
 
 
-def _make_handler(store: ViewerDataStore, static_dir: Path) -> type[BaseHTTPRequestHandler]:
+def dispatch_post_request(
+    store: ViewerDataStore,
+    jobs: JobManager,
+    raw_path: str,
+    body_bytes: bytes,
+) -> tuple[int, str, bytes]:
+    """Pure HTTP POST router for pipeline jobs."""
+    parsed = urllib.parse.urlsplit(raw_path)
+    path = urllib.parse.unquote(parsed.path)
+
+    def _json_resp(payload: Any, status: int = HTTPStatus.OK) -> tuple[int, str, bytes]:
+        return int(status), "application/json; charset=utf-8", json.dumps(payload).encode("utf-8")
+
+    try:
+        payload = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return _json_resp({"error": f"Invalid JSON body: {exc}"}, status=HTTPStatus.BAD_REQUEST)
+    if not isinstance(payload, dict):
+        return _json_resp({"error": "Request body must be a JSON object"}, status=HTTPStatus.BAD_REQUEST)
+
+    try:
+        if path == "/api/runs/delete":
+            run_name = str(payload.get("run_name", "")).strip()
+            if not run_name:
+                return _json_resp({"error": "run_name is required"}, status=HTTPStatus.BAD_REQUEST)
+            if not store.delete_run(run_name):
+                return _json_resp({"error": f"Run not found: {run_name}"}, status=HTTPStatus.NOT_FOUND)
+            return _json_resp({"deleted": run_name}, status=HTTPStatus.OK)
+
+        if path == "/api/jobs/generate":
+            seed = int(payload.get("seed", 42))
+            tier = str(payload.get("tier", "easy"))
+            job = jobs.start_generate(seed=seed, tier=tier)
+            return _json_resp(job, status=HTTPStatus.ACCEPTED)
+
+        if path == "/api/jobs/validate":
+            run_name = str(payload.get("run_name", "")).strip()
+            if not run_name:
+                return _json_resp({"error": "run_name is required"}, status=HTTPStatus.BAD_REQUEST)
+            job = jobs.start_validate(run_name=run_name)
+            return _json_resp(job, status=HTTPStatus.ACCEPTED)
+
+        if path == "/api/jobs/evaluate":
+            run_name = str(payload.get("run_name", "")).strip()
+            raw_models = payload.get("models")
+            if raw_models is not None and not isinstance(raw_models, list):
+                return _json_resp({"error": "models must be a list"}, status=HTTPStatus.BAD_REQUEST)
+            include_blind = bool(payload.get("include_blind_baseline", True))
+            raw_max = payload.get("max_calls")
+            max_calls = int(raw_max) if raw_max not in (None, "") else None
+            rpm = int(payload.get("rpm", 14))
+            temperature = float(payload.get("temperature", 0.0))
+            max_output_tokens = int(payload.get("max_output_tokens", 32768))
+            retry = bool(payload.get("retry", True))
+            job = jobs.start_evaluate(
+                run_name=run_name,
+                models=raw_models,
+                provider=str(payload.get("provider", "")).strip() or None,
+                model_id=str(payload.get("model_id", "")).strip() or None,
+                api_key=str(payload["api_key"]) if payload.get("api_key") else None,
+                base_url=str(payload["base_url"]) if payload.get("base_url") else None,
+                include_blind_baseline=include_blind,
+                max_calls=max_calls,
+                rpm=rpm,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                retry=retry,
+            )
+            return _json_resp(job, status=HTTPStatus.ACCEPTED)
+    except (ValueError, TypeError) as exc:
+        return _json_resp({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+
+    return _json_resp({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
+
+
+def _make_handler(
+    store: ViewerDataStore,
+    static_dir: Path,
+    jobs: JobManager,
+) -> type[BaseHTTPRequestHandler]:
     class ViewerHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
         def do_GET(self) -> None:  # noqa: N802
-            status, content_type, body = dispatch_request(store, self.path, static_dir=static_dir)
+            parsed = urllib.parse.urlsplit(self.path)
+            path = urllib.parse.unquote(parsed.path)
+            if path.startswith("/api/jobs/") and path.endswith("/stream"):
+                job_id = path[len("/api/jobs/"):-len("/stream")].strip("/")
+                self._serve_sse(job_id)
+                return
+            status, content_type, body = dispatch_request(
+                store, self.path, static_dir=static_dir, jobs=jobs
+            )
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+
+        def do_POST(self) -> None:  # noqa: N802
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = 0
+            if length > 1_048_576:
+                body = json.dumps({"error": "Payload too large"}).encode("utf-8")
+                self.send_response(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            raw_body = self.rfile.read(length) if length > 0 else b""
+            status, content_type, body = dispatch_post_request(store, jobs, self.path, raw_body)
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _serve_sse(self, job_id: str) -> None:
+            job = jobs.get_job(job_id)
+            if job is None:
+                body = json.dumps({"error": f"Job not found: {job_id}"}).encode("utf-8")
+                self.send_response(HTTPStatus.NOT_FOUND)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            last_seq = -1
+            try:
+                while True:
+                    snap, last_seq = jobs.wait_for_update(job_id, last_seq, timeout=15.0)
+                    if snap is None:
+                        break
+                    chunk = f"data: {json.dumps(snap)}\n\n".encode("utf-8")
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+                    if snap["status"] != "running":
+                        break
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                return
 
     return ViewerHandler
 
@@ -387,10 +994,16 @@ def create_viewer_server(
     host: str = "127.0.0.1",
     port: int = 8765,
     static_dir: Path = STATIC_DIR,
+    database_path: Path | None = None,
 ) -> ThreadingHTTPServer:
-    """Create a read-only ThreadingHTTPServer bound to host:port."""
-    store = ViewerDataStore(diagrams_dir=diagrams_dir, results_dir=results_dir)
-    handler = _make_handler(store, static_dir=static_dir)
+    """Create a ThreadingHTTPServer bound to host:port with full pipeline + viewer APIs."""
+    store = ViewerDataStore(
+        diagrams_dir=diagrams_dir,
+        results_dir=results_dir,
+        database_path=database_path,
+    )
+    jobs = JobManager(store=store)
+    handler = _make_handler(store, static_dir=static_dir, jobs=jobs)
     return ThreadingHTTPServer((host, port), handler)
 
 
@@ -399,13 +1012,15 @@ def serve_viewer(
     results_dir: Path,
     host: str = "127.0.0.1",
     port: int = 8765,
+    database_path: Path | None = None,
 ) -> None:
-    """Run the local read-only viewer server until interrupted."""
+    """Run the ValveCheck web UI server until interrupted."""
     server = create_viewer_server(
         diagrams_dir=diagrams_dir,
         results_dir=results_dir,
         host=host,
         port=port,
+        database_path=database_path,
     )
     try:
         server.serve_forever()

@@ -1,237 +1,481 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ValveCheck — P&amp;ID Visual Benchmark Viewer</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ValveCheck — P&amp;ID Visual Reasoning Benchmark</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            pipe: '#172e38',
+            signal: '#215e79',
+          },
+        },
+      },
+    };
+  </script>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 36 24" width="32" height="22">
-          <path d="M2 12 H10 M26 12 H34" stroke="currentColor" stroke-width="2.4" fill="none" />
-          <path d="M10 5 L18 12 L10 19 Z M26 5 L18 12 L26 19 Z" stroke="currentColor" stroke-width="2" fill="#ffffff" stroke-linejoin="round" />
-        </svg>
-      </div>
-      <div>
-        <h1>ValveCheck</h1>
-        <p class="subtitle">Graph-First P&amp;ID Visual Benchmark &amp; VLM Diagnostic Viewer</p>
-      </div>
-    </div>
-
-    <div class="topbar-controls">
-      <label class="run-picker">
-        <span>Dataset Run</span>
-        <select id="runSelect" aria-label="Select dataset run"></select>
-      </label>
-      <button type="button" id="refreshBtn" class="btn btn-secondary">Refresh</button>
-    </div>
-  </header>
-
-  <nav class="section-nav" aria-label="Viewer sections">
-    <button type="button" class="nav-btn" data-section="overview" aria-current="page">Overview &amp; Leaderboard</button>
-    <button type="button" class="nav-btn" data-section="counterfactuals">Counterfactual Inspector</button>
-    <button type="button" class="nav-btn" data-section="tasks">Task &amp; Failure Gallery</button>
-    <button type="button" class="nav-btn" data-section="diagrams">Diagram Explorer</button>
-  </nav>
-
-  <main class="container">
-    <div id="emptyState" class="empty-state" hidden>
-      <h2>No Generated Datasets Found</h2>
-      <p>No <code>pid_&lt;tier&gt;_&lt;seed&gt;/manifest.json</code> runs were detected under <code id="emptyDiagramsDir">outputs/diagrams</code>.</p>
-      <pre class="code-block">valvecheck generate --seed 42 --tier all
-valvecheck validate --dataset outputs/diagrams
-valvecheck evaluate --dataset outputs/diagrams</pre>
-      <p class="muted">After running the CLI, click <strong>Refresh</strong> above to load the diagrams, counterfactual pairs, and diagnostic results.</p>
-    </div>
-
-    <!-- Section 1: Overview & Leaderboard -->
-    <section id="section-overview" class="view-section">
-      <div id="kpiGrid" class="kpi-grid"></div>
-
-      <div class="panel">
-        <div class="panel-header">
-          <h2 id="leaderboard-caption">Executive VLM Leaderboard</h2>
-          <span id="evalStatusBadge" class="badge"></span>
+<body class="bg-slate-100/80 text-slate-900 antialiased min-h-screen p-2 sm:p-4">
+  <div class="page-frame max-w-6xl w-full mx-auto min-h-[calc(100vh-1rem)] sm:min-h-[calc(100vh-2rem)] flex flex-col overflow-x-clip">
+    <!-- Top Header: Brand (left) · 3 Tabs (center) · Generate Button (right) -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 rounded-t-[13px]">
+      <div class="px-4 sm:px-6 h-14 grid grid-cols-3 items-center gap-3">
+        <div class="justify-self-start">
+          <span class="font-semibold text-lg text-pipe tracking-tight">ValveCheck</span>
         </div>
-        <div id="leaderboardEmpty" class="inline-notice" hidden>
-          No evaluation results found for this run yet. Run <code>valvecheck evaluate</code> to populate leaderboard metrics, error taxonomy, and diagnostic charts.
-        </div>
-        <div id="leaderboardWrap" tabindex="0" role="region" aria-labelledby="leaderboard-caption" class="table-wrapper" hidden>
-          <table id="leaderboardTable" class="data-table">
-            <thead>
-              <tr>
-                <th>Model</th>
-                <th>Overall</th>
-                <th>Easy</th>
-                <th>Medium</th>
-                <th>Hard</th>
-                <th>CFS</th>
-                <th>Stubbornness</th>
-                <th>Blind Acc</th>
-                <th>Visual Gain</th>
-                <th>JSON</th>
-              </tr>
-            </thead>
-            <tbody id="leaderboardBody"></tbody>
-          </table>
+
+        <nav class="justify-self-center flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-sm" role="tablist" aria-label="Primary workflow">
+          <button type="button" data-view="generate" class="nav-tab inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5z" />
+            </svg>
+            <span>Diagrams</span>
+          </button>
+          <button type="button" data-view="evaluate" class="nav-tab inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+            </svg>
+            <span>Evaluate</span>
+          </button>
+          <button type="button" data-view="viewer" class="nav-tab inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+            </svg>
+            <span>Results</span>
+          </button>
+        </nav>
+
+        <div class="justify-self-end">
+          <button id="open-generate-btn" type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            <span>Generate</span>
+          </button>
         </div>
       </div>
+    </header>
 
-      <div class="panel" id="errorTaxonomyPanel" hidden>
-        <div class="panel-header">
-          <h2 id="taxonomy-caption">6-Tier Deterministic Error Taxonomy</h2>
-          <span class="muted">Multimodal failure counts by precedence</span>
-        </div>
-        <div tabindex="0" role="region" aria-labelledby="taxonomy-caption" class="table-wrapper">
-          <table id="taxonomyTable" class="data-table">
-            <thead>
-              <tr>
-                <th>Model</th>
-                <th>JSON_PARSE</th>
-                <th>VALVE_BLIND</th>
-                <th>CROSSING_BLIND</th>
-                <th>DIRECTION_BLIND</th>
-                <th>SIGNAL_FLUID</th>
-                <th>MULTI_HOP</th>
-              </tr>
-            </thead>
-            <tbody id="taxonomyBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="panel" id="chartsPanel" hidden>
-        <div class="panel-header">
-          <h2>Diagnostic Charts</h2>
-          <span class="muted">Click any chart to inspect full size</span>
-        </div>
-        <div id="chartsGrid" class="charts-grid"></div>
-      </div>
-    </section>
-
-    <!-- Section 2: Counterfactual Inspector -->
-    <section id="section-counterfactuals" class="view-section" hidden>
-      <div class="panel">
-        <div class="panel-header cf-header">
-          <div>
-            <h2>Counterfactual Minimal-Edit Pairs</h2>
-            <p class="muted">Frozen layout geometry &mdash; a single manual valve flips open &harr; closed, inverting ground-truth reachability.</p>
+    <main class="w-full px-4 sm:px-6 py-5 flex-1 space-y-5 bg-slate-50/60 rounded-b-[13px]">
+      <!-- ACTIVE DATASET RUN BAR (always directly below header, above all pages) -->
+      <section id="dataset-run-card" class="bg-white rounded-xl border border-slate-200 px-4 py-3 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="run-select" class="text-xs font-medium text-slate-500">Dataset Run</label>
+            <select id="run-select" class="text-sm bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-signal/40 min-w-[210px]">
+              <option value="">No runs yet</option>
+            </select>
+            <button id="refresh-btn" type="button" title="Refresh available runs" aria-label="Refresh available runs"
+              class="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-pipe transition-colors">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+            <button id="validate-btn" type="button" title="Audit SHA-256 hashes, geometry clearances, and SVG agreement"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 hover:text-pipe transition-colors disabled:opacity-50">
+              <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+              </svg>
+              <span>Validate</span>
+            </button>
+            <button id="delete-run-btn" type="button" title="Delete selected dataset diagrams and results" aria-label="Delete selected dataset"
+              class="p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-600 transition-colors disabled:opacity-40">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+              </svg>
+            </button>
           </div>
-          <div class="cf-controls">
-            <label class="toggle-control">
-              <input type="checkbox" id="highlightValveToggle" checked />
-              <span>Highlight flipped valve</span>
-            </label>
-            <div class="tabs-inline">
-              <div class="tablist" focusgroup="tablist nomemory" aria-label="Counterfactual comparison mode">
-                <button type="button" id="cf-tab-side" role="tab" aria-selected="true" focusgroupstart>Side-by-Side</button>
-                <button type="button" id="cf-tab-flip" role="tab" aria-selected="false">Flip Toggle</button>
-              </div>
+
+          <span id="viewer-run-meta" class="text-xs text-slate-500"></span>
+        </div>
+
+        <!-- Generate / Validate Status Line (dismissed when clicking outside this card after completion) -->
+        <div id="gen-status" class="hidden pt-3 border-t border-slate-100 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span id="gen-status-msg" class="font-medium text-slate-700">Working...</span>
+            <span id="gen-status-badge" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium"></span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+            <div id="gen-progress-bar" class="h-full bg-signal transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 1: DIAGRAMS -->
+      <section id="view-generate" class="space-y-4">
+        <div id="gen-preview" class="space-y-4"></div>
+      </section>
+
+      <!-- VIEW 2: EVALUATE (Multi-Model Manager + Pre-Run Review) -->
+      <section id="view-evaluate" class="hidden space-y-5">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-semibold text-pipe">Configured Models</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Add models from any provider. Selected models run sequentially and combine into one comparison report.</p>
             </div>
+            <button id="open-add-model-btn" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-medium hover:bg-slate-50 hover:text-pipe transition-colors">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+              </svg>
+              <span>Add Model</span>
+            </button>
+          </div>
+
+          <div id="models-list" class="space-y-2"></div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+            <div class="flex items-center gap-2 text-xs text-slate-500">
+              <span id="models-selected-count">0 models selected</span>
+              <span class="text-slate-300">·</span>
+              <span>API keys stay in browser session only &amp; are never saved to server disk.</span>
+            </div>
+            <button id="open-eval-plan-btn" type="button"
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors disabled:opacity-40 shadow-sm">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+              </svg>
+              <span>Review &amp; Run Evaluation</span>
+            </button>
           </div>
         </div>
 
-        <div id="cfEmpty" class="inline-notice" hidden>
-          No counterfactual pairs found in this dataset run.
+        <!-- Live Multi-Model Eval Progress Card -->
+        <div id="eval-status" class="hidden bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <div class="flex items-center justify-between text-xs">
+            <span id="eval-status-msg" class="font-medium text-slate-700">Starting...</span>
+            <span id="eval-thinking-badge" class="text-signal font-mono"></span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+            <div id="eval-progress-bar" class="h-full bg-signal transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div id="eval-log" class="bg-slate-900 text-slate-100 font-mono text-xs rounded-lg p-3 max-h-52 overflow-y-auto space-y-1"></div>
+          <div id="eval-done-cta" class="hidden flex justify-end">
+            <button id="go-viewer-btn" type="button"
+              class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700">
+              <span>Open Combined Results</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: RESULTS -->
+      <section id="view-viewer" class="hidden space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="inline-flex bg-white border border-slate-200 p-1 rounded-lg text-sm shadow-sm gap-0.5">
+            <button type="button" data-subtab="overview" class="sub-tab inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+              </svg>
+              <span>Overview</span>
+            </button>
+            <button type="button" data-subtab="pairs" class="sub-tab inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+              </svg>
+              <span>Counterfactuals</span>
+              <span class="info-tip" tabindex="0" data-tip="Minimal-edit pairs where a single valve flips open/closed to invert flow reachability.">i</span>
+            </button>
+            <button type="button" data-subtab="tasks" class="sub-tab inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+              </svg>
+              <span>Tasks</span>
+            </button>
+          </div>
         </div>
 
-        <div id="cf-panel-side" role="tabpanel" aria-labelledby="cf-tab-side">
-          <div id="cfSideContainer" class="cf-list"></div>
-        </div>
-        <div id="cf-panel-flip" role="tabpanel" aria-labelledby="cf-tab-flip" hidden="until-found">
-          <div id="cfFlipContainer" class="cf-list"></div>
-        </div>
-      </div>
-    </section>
+        <!-- Subtab: Overview -->
+        <div id="subtab-overview" class="space-y-5"></div>
 
-    <!-- Section 3: Task & Failure Gallery -->
-    <section id="section-tasks" class="view-section" hidden>
-      <div class="panel">
-        <div class="panel-header">
-          <h2>Task &amp; Failure Gallery</h2>
-          <span id="taskCountBadge" class="badge"></span>
-        </div>
-        <div class="filters-bar">
-          <label>
-            <span>Model</span>
-            <select id="filterModel"></select>
-          </label>
-          <label>
-            <span>Tier</span>
-            <select id="filterTier">
-              <option value="ALL">All Tiers</option>
+        <!-- Subtab: Counterfactuals -->
+        <div id="subtab-pairs" class="hidden space-y-4"></div>
+
+        <!-- Subtab: Tasks -->
+        <div id="subtab-tasks" class="hidden space-y-4">
+          <div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-lg p-3 text-xs">
+            <select id="filter-model" class="hidden border border-slate-300 rounded-md px-2.5 py-1.5 bg-white max-w-[220px]">
+              <option value="">All Models</option>
+            </select>
+            <select id="filter-tier" class="border border-slate-300 rounded-md px-2.5 py-1.5 bg-white">
+              <option value="">All Tiers</option>
               <option value="EASY">EASY</option>
               <option value="MEDIUM">MEDIUM</option>
               <option value="HARD">HARD</option>
             </select>
-          </label>
-          <label>
-            <span>Task Type</span>
-            <select id="filterTaskType">
-              <option value="ALL">All Task Types</option>
+            <select id="filter-type" class="border border-slate-300 rounded-md px-2.5 py-1.5 bg-white">
+              <option value="">All Task Types</option>
               <option value="FLOW_REACHABILITY">FLOW_REACHABILITY</option>
               <option value="ISOLATION_VALVE_ID">ISOLATION_VALVE_ID</option>
               <option value="VALVE_FAULT_IMPACT">VALVE_FAULT_IMPACT</option>
               <option value="SIGNAL_VS_FLUID_DISCRIMINATION">SIGNAL_VS_FLUID_DISCRIMINATION</option>
               <option value="DIRECTED_PATH_AUDIT">DIRECTED_PATH_AUDIT</option>
             </select>
-          </label>
-          <label>
-            <span>Outcome</span>
-            <select id="filterOutcome">
-              <option value="ALL">All Tasks</option>
-              <option value="FAIL">Failures Only</option>
-              <option value="PASS">Passed Only</option>
+            <select id="filter-status" class="border border-slate-300 rounded-md px-2.5 py-1.5 bg-white">
+              <option value="">All Status</option>
+              <option value="pass">Pass</option>
+              <option value="fail">Fail</option>
             </select>
-          </label>
-          <label>
-            <span>Error Category</span>
-            <select id="filterError">
-              <option value="ALL">All Errors</option>
-              <option value="VISUAL_BLINDNESS_VALVE">VISUAL_BLINDNESS_VALVE</option>
-              <option value="VISUAL_BLINDNESS_DIRECTION">VISUAL_BLINDNESS_DIRECTION</option>
-              <option value="SIGNAL_FLUID_CONFUSION">SIGNAL_FLUID_CONFUSION</option>
-              <option value="MULTI_HOP_REASONING_ERROR">MULTI_HOP_REASONING_ERROR</option>
-              <option value="JSON_PARSE_ERROR">JSON_PARSE_ERROR</option>
-            </select>
-          </label>
+            <span id="tasks-count-label" class="ml-auto text-slate-500"></span>
+          </div>
+          <div id="tasks-summary-card" class="hidden bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-xs flex flex-wrap items-center gap-3 shadow-sm"></div>
+          <div id="tasks-list" class="space-y-2.5"></div>
         </div>
-        <div id="tasksGrid" class="tasks-grid"></div>
-      </div>
-    </section>
+      </section>
+    </main>
+  </div>
 
-    <!-- Section 4: Diagram Explorer -->
-    <section id="section-diagrams" class="view-section" hidden>
-      <div class="panel">
-        <div class="panel-header">
-          <h2>Diagram Bundle Explorer</h2>
-          <span id="diagramCountBadge" class="badge"></span>
+  <!-- Generate Dataset Modal -->
+  <dialog id="generate-dialog" closedby="any" class="rounded-xl p-0 max-w-md w-[92vw] bg-white shadow-2xl border border-slate-200 overflow-visible">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50 rounded-t-xl">
+      <span class="text-sm font-semibold text-pipe">Generate New Dataset</span>
+      <button id="generate-close" type="button" title="Close" aria-label="Close"
+        class="p-1 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900 transition-colors">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <form id="generate-form" class="p-5 space-y-4">
+      <div>
+        <label for="gen-seed" class="flex items-center gap-1.5 text-xs font-medium text-slate-600 mb-1">
+          <span>Seed</span>
+          <span class="info-tip" tabindex="0" data-tip="Deterministic seed: the same seed and tier always generate the exact same P&ID diagram.">i</span>
+        </label>
+        <div class="flex items-center gap-2">
+          <input id="gen-seed" type="number" value="42" min="0" max="999999" required
+            class="flex-1 text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-signal/40" />
+          <button id="random-seed-btn" type="button" title="Randomize seed" aria-label="Randomize seed"
+            class="p-2 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 hover:text-pipe transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+            </svg>
+          </button>
         </div>
-        <div id="diagramsGrid" class="diagrams-grid"></div>
       </div>
-    </section>
-  </main>
 
-  <!-- Light-dismiss modal dialog for full-resolution schematic / chart inspection -->
-  <dialog id="imageDialog" closedby="any" aria-labelledby="dialogTitle">
-    <div class="dialog-shell">
-      <div class="dialog-header">
-        <div>
-          <h3 id="dialogTitle">Schematic Inspection</h3>
-          <p id="dialogSubtitle" class="muted"></p>
-        </div>
-        <form method="dialog">
-          <button type="submit" class="btn btn-secondary" aria-label="Close modal">Close (Esc)</button>
-        </form>
+      <div>
+        <label for="gen-tier" class="flex items-center gap-1.5 text-xs font-medium text-slate-600 mb-1">
+          <span>Difficulty Tier</span>
+          <span class="info-tip" tabindex="0" data-tip="Controls equipment count and pipe crossings: Easy (5–7 eq, 0–1 crossings), Medium (8–11 eq, 2–4), Hard (12–15 eq, 5–7).">i</span>
+        </label>
+        <select id="gen-tier" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-signal/40">
+          <option value="easy">easy (5–7 eq)</option>
+          <option value="medium">medium (8–11 eq)</option>
+          <option value="hard">hard (12–15 eq)</option>
+          <option value="all">all (easy + medium + hard)</option>
+        </select>
       </div>
-      <div class="dialog-body">
-        <div class="dialog-stage" id="dialogStage">
-          <img id="dialogImg" alt="Enlarged P&amp;ID schematic or chart" />
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <button id="generate-cancel" type="button"
+          class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50">
+          Cancel
+        </button>
+        <button id="gen-submit-btn" type="submit"
+          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors disabled:opacity-50 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+          </svg>
+          <span>Generate</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Add / Edit Model Modal -->
+  <dialog id="model-dialog" closedby="any" class="rounded-xl p-0 max-w-md w-[92vw] bg-white shadow-2xl border border-slate-200 overflow-visible">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50 rounded-t-xl">
+      <span id="model-dialog-title" class="text-sm font-semibold text-pipe">Add Model</span>
+      <button id="model-close" type="button" title="Close" aria-label="Close"
+        class="p-1 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900 transition-colors">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <form id="model-form" class="p-5 space-y-3.5">
+      <input id="model-edit-id" type="hidden" value="" />
+
+      <div>
+        <label for="model-provider" class="block text-xs font-medium text-slate-600 mb-1">Provider</label>
+        <select id="model-provider" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-signal/40">
+          <option value="gemini">Google Gemini</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="openai">OpenAI</option>
+          <option value="openai_compatible">Custom OpenAI-Compatible</option>
+          <option value="local">Local Server (OpenAI-Compatible)</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="model-id-input" class="block text-xs font-medium text-slate-600 mb-1">Model ID</label>
+        <input id="model-id-input" type="text" required placeholder="e.g. gemini-2.5-flash"
+          class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-signal/40" />
+      </div>
+
+      <div id="model-baseurl-wrap" class="hidden">
+        <label for="model-base-url" class="block text-xs font-medium text-slate-600 mb-1">Base URL</label>
+        <input id="model-base-url" type="url" placeholder="https://openrouter.ai/api/v1"
+          class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-signal/40" />
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label for="model-api-key" class="text-xs font-medium text-slate-600">API Key</label>
+          <span id="model-env-badge" class="text-[11px] font-medium"></span>
+        </div>
+        <div class="relative">
+          <input id="model-api-key" type="password" autocomplete="off" placeholder="Enter your API key (kept in browser session only)"
+            class="w-full text-sm border border-slate-300 rounded-lg pl-3 pr-9 py-2 focus:outline-none focus:ring-2 focus:ring-signal/40" />
+          <button id="toggle-key-btn" type="button" title="Show or hide API key" aria-label="Show or hide API key"
+            class="absolute inset-y-0 right-0 px-2.5 text-slate-400 hover:text-slate-700">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </button>
         </div>
       </div>
+
+      <div>
+        <label for="model-label-input" class="block text-xs font-medium text-slate-600 mb-1">Display Label (optional)</label>
+        <input id="model-label-input" type="text" placeholder="Defaults to Model ID"
+          class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-signal/40" />
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <button id="model-cancel" type="button"
+          class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50">
+          Cancel
+        </button>
+        <button type="submit"
+          class="px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors shadow-sm">
+          Save Model
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Pre-Run Evaluation Plan & Options Prompt Modal -->
+  <dialog id="eval-plan-dialog" closedby="any" class="rounded-xl p-0 max-w-xl w-[94vw] bg-white shadow-2xl border border-slate-200 overflow-hidden">
+    <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+      <div class="min-w-0">
+        <div class="text-sm font-semibold text-pipe">Review Evaluation Plan</div>
+        <div id="plan-dataset-subtitle" class="text-xs text-slate-500 truncate"></div>
+      </div>
+      <button id="plan-close" type="button" title="Close" aria-label="Close"
+        class="p-1 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900 transition-colors">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <form id="eval-plan-form" class="p-5 space-y-4 max-h-[80vh] overflow-y-auto overflow-x-hidden">
+      <!-- Model Selection -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Models to Run (Sequential)</span>
+          <button id="plan-add-model-btn" type="button" class="text-xs text-signal hover:underline font-medium">+ Add Model</button>
+        </div>
+        <div id="plan-models-list" class="space-y-1.5"></div>
+      </div>
+
+      <!-- Run Options -->
+      <div class="space-y-3 pt-3 border-t border-slate-100">
+        <span class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Run Options</span>
+
+        <!-- Prominent Blind Baseline Toggle Card -->
+        <label for="plan-blind" class="flex items-center justify-between gap-3 rounded-xl border border-signal/30 bg-sky-50/60 px-3.5 py-2.5 cursor-pointer hover:bg-sky-50 transition-colors">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 text-xs font-semibold text-pipe">
+              <span>Text-Only Blind Baseline</span>
+              <span class="info-tip" tabindex="0" data-tip="Runs every task a second time without the image to measure Visual Gain (how much the model genuinely relies on vision).">i</span>
+            </div>
+            <p class="text-[11px] text-slate-600 mt-0.5">Recommended to detect text-only guessing vs. true diagram reasoning.</p>
+          </div>
+          <div class="relative inline-flex items-center flex-shrink-0">
+            <input id="plan-blind" type="checkbox" checked class="sr-only peer" />
+            <div class="w-10 h-5 bg-slate-300 rounded-full peer peer-focus:ring-2 peer-focus:ring-signal/40 peer-checked:bg-signal transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5 shadow-inner"></div>
+          </div>
+        </label>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label for="plan-rpm" class="block text-xs font-medium text-slate-600 mb-1">RPM Limit</label>
+            <input id="plan-rpm" type="number" min="0" value="14"
+              class="w-full text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-signal/40" />
+          </div>
+          <div>
+            <label for="plan-temp" class="block text-xs font-medium text-slate-600 mb-1">Temperature</label>
+            <input id="plan-temp" type="number" min="0" max="2" step="0.1" value="0.0"
+              class="w-full text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-signal/40" />
+          </div>
+          <div>
+            <label for="plan-max-tokens" class="block text-xs font-medium text-slate-600 mb-1">Max Tokens</label>
+            <input id="plan-max-tokens" type="number" min="256" step="1024" value="32768"
+              class="w-full text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-signal/40" />
+          </div>
+          <div>
+            <label for="plan-max-calls" class="flex items-center gap-1 text-xs font-medium text-slate-600 mb-1">
+              <span>Max Calls</span>
+              <span class="info-tip" tabindex="0" data-tip="Caps total uncached live API calls across all selected models. Leave empty for all.">i</span>
+            </label>
+            <input id="plan-max-calls" type="number" min="0" placeholder="All"
+              class="w-full text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-signal/40" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-0.5 text-xs text-slate-700">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input id="plan-retry" type="checkbox" checked class="rounded border-slate-300 text-signal focus:ring-signal" />
+            <span>Retry Failed Calls (up to 4x)</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Exact Execution Preview -->
+      <div id="plan-summary-box" class="rounded-lg bg-slate-50 border border-slate-200 p-3.5 text-xs space-y-1.5 break-words"></div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <button id="plan-cancel" type="button"
+          class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50">
+          Cancel
+        </button>
+        <button id="plan-start-btn" type="submit"
+          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors disabled:opacity-40 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+          </svg>
+          <span>Start Evaluation</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native Light-Dismiss Zoom Dialog -->
+  <dialog id="zoom-dialog" closedby="any" class="rounded-xl p-0 max-w-5xl w-[94vw] bg-white shadow-2xl border border-slate-200 overflow-hidden">
+    <div class="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 bg-slate-50">
+      <span id="zoom-title" class="text-sm font-medium text-slate-800 truncate"></span>
+      <button id="zoom-close" type="button" title="Close preview" aria-label="Close preview"
+        class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900 transition-colors">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <div class="p-4 bg-white flex justify-center max-h-[82vh] overflow-auto">
+      <img id="zoom-img" src="" alt="Diagram preview" class="max-w-full h-auto rounded" />
     </div>
   </dialog>
 

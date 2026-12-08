@@ -159,7 +159,7 @@ class EvalRunner:
                     img_path: Path | None = None
                     img_hash = "text_only"
                     if mode == "multimodal":
-                        chosen = task.image_path
+                        chosen = str(task.image_path).replace("\\", "/")
                         img_path = Path(chosen)
                         if chosen not in image_hash_cache:
                             image_hash_cache[chosen] = _file_sha256(img_path)

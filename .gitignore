@@ -20,11 +20,17 @@ htmlcov/
 !.env.example
 configs/default_config.yaml
 
-# Generated outputs & caches (keep directory .gitkeep files)
+# Generated outputs & caches (only package the 3 pre-built demo runs; ignore all others)
 outputs/diagrams/*
 !outputs/diagrams/.gitkeep
+!outputs/diagrams/pid_all_42/
+!outputs/diagrams/pid_all_53/
+!outputs/diagrams/pid_all_73/
 outputs/results/*
 !outputs/results/.gitkeep
+!outputs/results/pid_all_42_results/
+!outputs/results/pid_all_53_results/
+!outputs/results/pid_all_73_results/
 *.sqlite
 *.sqlite3
 

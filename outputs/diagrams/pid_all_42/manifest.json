@@ -1,0 +1,786 @@
+{
+  "diagrams": [
+    {
+      "dexpi_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.dexpi.json",
+      "diagram_id": "pid_easy_42",
+      "family": "series_relief_train",
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.graph.json",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.manifest.json",
+      "png_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.png",
+      "seed": 42,
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.svg",
+      "tier": "EASY"
+    },
+    {
+      "dexpi_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_easy_42__cf_valve_state_flip.dexpi.json",
+      "diagram_id": "pid_easy_42__cf_valve_state_flip",
+      "family": "series_relief_train",
+      "graph_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_easy_42__cf_valve_state_flip.graph.json",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_easy_42__cf_valve_state_flip.manifest.json",
+      "png_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_easy_42__cf_valve_state_flip.png",
+      "seed": 42,
+      "svg_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_easy_42__cf_valve_state_flip.svg",
+      "tier": "EASY"
+    },
+    {
+      "dexpi_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.dexpi.json",
+      "diagram_id": "pid_medium_42",
+      "family": "parallel_pumps_branches",
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.graph.json",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.manifest.json",
+      "png_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.png",
+      "seed": 42,
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.svg",
+      "tier": "MEDIUM"
+    },
+    {
+      "dexpi_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_medium_42__cf_valve_state_flip.dexpi.json",
+      "diagram_id": "pid_medium_42__cf_valve_state_flip",
+      "family": "parallel_pumps_branches",
+      "graph_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_medium_42__cf_valve_state_flip.graph.json",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_medium_42__cf_valve_state_flip.manifest.json",
+      "png_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_medium_42__cf_valve_state_flip.png",
+      "seed": 42,
+      "svg_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_medium_42__cf_valve_state_flip.svg",
+      "tier": "MEDIUM"
+    },
+    {
+      "dexpi_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.dexpi.json",
+      "diagram_id": "pid_hard_42",
+      "family": "nested_branch",
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.graph.json",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.manifest.json",
+      "png_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.png",
+      "seed": 42,
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.svg",
+      "tier": "HARD"
+    },
+    {
+      "dexpi_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_hard_42__cf_valve_state_flip.dexpi.json",
+      "diagram_id": "pid_hard_42__cf_valve_state_flip",
+      "family": "nested_branch",
+      "graph_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_hard_42__cf_valve_state_flip.graph.json",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_hard_42__cf_valve_state_flip.manifest.json",
+      "png_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_hard_42__cf_valve_state_flip.png",
+      "seed": 42,
+      "svg_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_hard_42__cf_valve_state_flip.svg",
+      "tier": "HARD"
+    }
+  ],
+  "schema_version": 4,
+  "seed": 42,
+  "tasks": [
+    {
+      "diagram_id": "pid_easy_42",
+      "difficulty_tier": "EASY",
+      "edit_type": null,
+      "expected_schema": {
+        "reachable": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.graph.json",
+      "ground_truth": {
+        "reachable": false
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Following only solid directed process pipes and respecting displayed valve states (solid filled valves are closed and block flow; dashed signal lines carry no fluid), can fluid flow from TK-418 to TK-419?",
+      "reasoning_trace": "No open directed path from TK-418 to TK-419.",
+      "seed": 42,
+      "solver_evidence": {
+        "shortest_path": null,
+        "source": "TK-418",
+        "target": "TK-419"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.svg",
+      "task_id": "pid_easy_42__flow_reachability",
+      "task_type": "FLOW_REACHABILITY"
+    },
+    {
+      "diagram_id": "pid_easy_42",
+      "difficulty_tier": "EASY",
+      "edit_type": null,
+      "expected_schema": {
+        "critical_valves": "sorted list of strings"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.graph.json",
+      "ground_truth": {
+        "critical_valves": []
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Identify all currently open manual isolation valves (gate or ball valves) whose individual closure alone completely disconnects directed process flow from TK-418 to TK-419. Return an empty list if none qualify or if TK-419 is already unreachable.",
+      "reasoning_trace": "Single-valve cut set for TK-418->TK-419: [].",
+      "seed": 42,
+      "solver_evidence": {
+        "critical_valves": [],
+        "source": "TK-418",
+        "target": "TK-419"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.svg",
+      "task_id": "pid_easy_42__isolation_valve_id",
+      "task_type": "ISOLATION_VALVE_ID"
+    },
+    {
+      "diagram_id": "pid_easy_42",
+      "difficulty_tier": "EASY",
+      "edit_type": null,
+      "expected_schema": {
+        "reachable_vessels": "sorted list of strings"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.graph.json",
+      "ground_truth": {
+        "reachable_vessels": []
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Suppose valve V-592 is forced CLOSED while all other displayed valve states remain unchanged. Which equipment units from [P-554, TK-419, VES-377, VES-378, VES-379] remain reachable via directed process pipes from TK-418?",
+      "reasoning_trace": "Forcing V-592 closed leaves [] reachable from TK-418.",
+      "seed": 42,
+      "solver_evidence": {
+        "fault_valve": "V-592",
+        "reachable_vessels": [],
+        "source": "TK-418",
+        "target_equipment": [
+          "P-554",
+          "TK-419",
+          "VES-377",
+          "VES-378",
+          "VES-379"
+        ]
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.svg",
+      "task_id": "pid_easy_42__valve_fault_impact",
+      "task_type": "VALVE_FAULT_IMPACT"
+    },
+    {
+      "diagram_id": "pid_easy_42",
+      "difficulty_tier": "EASY",
+      "edit_type": null,
+      "expected_schema": {
+        "pipe_connected_tags": "sorted list of strings"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.graph.json",
+      "ground_truth": {
+        "pipe_connected_tags": [
+          "V-591"
+        ]
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "List all component tags directly joined to TK-418 by a single solid process pipe edge (considering either pipe direction and ignoring valve state). Exclude any components connected only by dashed signal lines.",
+      "reasoning_trace": "Direct process neighbors of TK-418: ['V-591'] (excluded signal neighbors: ['LT-643']).",
+      "seed": 42,
+      "solver_evidence": {
+        "focus_tag": "TK-418",
+        "pipe_connected_tags": [
+          "V-591"
+        ],
+        "signal_connected_tags": [
+          "LT-643"
+        ]
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.svg",
+      "task_id": "pid_easy_42__signal_vs_fluid_discrimination",
+      "task_type": "SIGNAL_VS_FLUID_DISCRIMINATION"
+    },
+    {
+      "diagram_id": "pid_easy_42",
+      "difficulty_tier": "EASY",
+      "edit_type": null,
+      "expected_schema": {
+        "path_valid": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.graph.json",
+      "ground_truth": {
+        "path_valid": false
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Is the ordered tag sequence [TK-418 -> V-591] a valid traversable directed process path where every consecutive pair is joined by a solid process pipe in that direction and no valve along the path is closed?",
+      "reasoning_trace": "Directed path audit for ['TK-418', 'V-591']: False.",
+      "seed": 42,
+      "solver_evidence": {
+        "path_valid": false,
+        "tag_sequence": [
+          "TK-418",
+          "V-591"
+        ]
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.svg",
+      "task_id": "pid_easy_42__directed_path_audit",
+      "task_type": "DIRECTED_PATH_AUDIT"
+    },
+    {
+      "diagram_id": "pid_easy_42",
+      "difficulty_tier": "EASY",
+      "edit_type": "VALVE_STATE_FLIP",
+      "expected_schema": {
+        "reachable": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.graph.json",
+      "ground_truth": {
+        "reachable": false
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_easy_42.manifest.json",
+      "pair_id": "pid_easy_42__pair_valve_state_flip",
+      "pair_role": "base",
+      "question": "Following only solid directed process pipes and respecting displayed valve states (solid filled valves are closed and block flow; dashed signal lines carry no fluid), can fluid flow from TK-418 to TK-419?",
+      "reasoning_trace": "No open directed path from TK-418 to TK-419.",
+      "seed": 42,
+      "solver_evidence": {
+        "shortest_path": null,
+        "source": "TK-418",
+        "target": "TK-419"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_easy_42.svg",
+      "task_id": "pid_easy_42__pair_valve_state_flip__base",
+      "task_type": "FLOW_REACHABILITY"
+    },
+    {
+      "diagram_id": "pid_easy_42__cf_valve_state_flip",
+      "difficulty_tier": "EASY",
+      "edit_type": "VALVE_STATE_FLIP",
+      "expected_schema": {
+        "reachable": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_easy_42__cf_valve_state_flip.graph.json",
+      "ground_truth": {
+        "reachable": true
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_easy_42__cf_valve_state_flip.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_easy_42__cf_valve_state_flip.manifest.json",
+      "pair_id": "pid_easy_42__pair_valve_state_flip",
+      "pair_role": "edit",
+      "question": "Following only solid directed process pipes and respecting displayed valve states (solid filled valves are closed and block flow; dashed signal lines carry no fluid), can fluid flow from TK-418 to TK-419?",
+      "reasoning_trace": "Path TK-418->TK-419: TK-418 -> V-591 -> VES-377 -> FCV-429 -> J-141 -> VES-378 -> VES-379 -> V-592 -> P-554 -> CV-332 -> V-593 -> TK-419",
+      "seed": 42,
+      "solver_evidence": {
+        "shortest_path": [
+          "TK-418",
+          "V-591",
+          "VES-377",
+          "FCV-429",
+          "J-141",
+          "VES-378",
+          "VES-379",
+          "V-592",
+          "P-554",
+          "CV-332",
+          "V-593",
+          "TK-419"
+        ],
+        "source": "TK-418",
+        "target": "TK-419"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_easy_42__cf_valve_state_flip.svg",
+      "task_id": "pid_easy_42__pair_valve_state_flip__edit",
+      "task_type": "FLOW_REACHABILITY"
+    },
+    {
+      "diagram_id": "pid_medium_42",
+      "difficulty_tier": "MEDIUM",
+      "edit_type": null,
+      "expected_schema": {
+        "reachable": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.graph.json",
+      "ground_truth": {
+        "reachable": true
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Following only solid directed process pipes and respecting displayed valve states (solid filled valves are closed and block flow; dashed signal lines carry no fluid), can fluid flow from TK-209 to TK-210?",
+      "reasoning_trace": "Path TK-209->TK-210: TK-209 -> V-643 -> J-219 -> V-644 -> P-204 -> CV-604 -> V-645 -> J-220 -> J-221 -> VES-519 -> TCV-146 -> J-225 -> VES-521 -> V-650 -> P-206 -> CV-606 -> V-651 -> TK-210",
+      "seed": 42,
+      "solver_evidence": {
+        "shortest_path": [
+          "TK-209",
+          "V-643",
+          "J-219",
+          "V-644",
+          "P-204",
+          "CV-604",
+          "V-645",
+          "J-220",
+          "J-221",
+          "VES-519",
+          "TCV-146",
+          "J-225",
+          "VES-521",
+          "V-650",
+          "P-206",
+          "CV-606",
+          "V-651",
+          "TK-210"
+        ],
+        "source": "TK-209",
+        "target": "TK-210"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.svg",
+      "task_id": "pid_medium_42__flow_reachability",
+      "task_type": "FLOW_REACHABILITY"
+    },
+    {
+      "diagram_id": "pid_medium_42",
+      "difficulty_tier": "MEDIUM",
+      "edit_type": null,
+      "expected_schema": {
+        "critical_valves": "sorted list of strings"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.graph.json",
+      "ground_truth": {
+        "critical_valves": [
+          "V-643",
+          "V-650",
+          "V-651"
+        ]
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Identify all currently open manual isolation valves (gate or ball valves) whose individual closure alone completely disconnects directed process flow from TK-209 to TK-210. Return an empty list if none qualify or if TK-210 is already unreachable.",
+      "reasoning_trace": "Single-valve cut set for TK-209->TK-210: ['V-643', 'V-650', 'V-651'].",
+      "seed": 42,
+      "solver_evidence": {
+        "critical_valves": [
+          "V-643",
+          "V-650",
+          "V-651"
+        ],
+        "source": "TK-209",
+        "target": "TK-210"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.svg",
+      "task_id": "pid_medium_42__isolation_valve_id",
+      "task_type": "ISOLATION_VALVE_ID"
+    },
+    {
+      "diagram_id": "pid_medium_42",
+      "difficulty_tier": "MEDIUM",
+      "edit_type": null,
+      "expected_schema": {
+        "reachable_vessels": "sorted list of strings"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.graph.json",
+      "ground_truth": {
+        "reachable_vessels": []
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Suppose valve V-643 is forced CLOSED while all other displayed valve states remain unchanged. Which equipment units from [HX-389, P-204, P-205, P-206, TK-210, VES-519, VES-520, VES-521] remain reachable via directed process pipes from TK-209?",
+      "reasoning_trace": "Forcing V-643 closed leaves [] reachable from TK-209.",
+      "seed": 42,
+      "solver_evidence": {
+        "fault_valve": "V-643",
+        "reachable_vessels": [],
+        "source": "TK-209",
+        "target_equipment": [
+          "HX-389",
+          "P-204",
+          "P-205",
+          "P-206",
+          "TK-210",
+          "VES-519",
+          "VES-520",
+          "VES-521"
+        ]
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.svg",
+      "task_id": "pid_medium_42__valve_fault_impact",
+      "task_type": "VALVE_FAULT_IMPACT"
+    },
+    {
+      "diagram_id": "pid_medium_42",
+      "difficulty_tier": "MEDIUM",
+      "edit_type": null,
+      "expected_schema": {
+        "pipe_connected_tags": "sorted list of strings"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.graph.json",
+      "ground_truth": {
+        "pipe_connected_tags": [
+          "V-643"
+        ]
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "List all component tags directly joined to TK-209 by a single solid process pipe edge (considering either pipe direction and ignoring valve state). Exclude any components connected only by dashed signal lines.",
+      "reasoning_trace": "Direct process neighbors of TK-209: ['V-643'] (excluded signal neighbors: ['LT-123']).",
+      "seed": 42,
+      "solver_evidence": {
+        "focus_tag": "TK-209",
+        "pipe_connected_tags": [
+          "V-643"
+        ],
+        "signal_connected_tags": [
+          "LT-123"
+        ]
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.svg",
+      "task_id": "pid_medium_42__signal_vs_fluid_discrimination",
+      "task_type": "SIGNAL_VS_FLUID_DISCRIMINATION"
+    },
+    {
+      "diagram_id": "pid_medium_42",
+      "difficulty_tier": "MEDIUM",
+      "edit_type": null,
+      "expected_schema": {
+        "path_valid": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.graph.json",
+      "ground_truth": {
+        "path_valid": true
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Is the ordered tag sequence [TK-209 -> V-643 -> J-219 -> V-644] a valid traversable directed process path where every consecutive pair is joined by a solid process pipe in that direction and no valve along the path is closed?",
+      "reasoning_trace": "Directed path audit for ['TK-209', 'V-643', 'J-219', 'V-644']: True.",
+      "seed": 42,
+      "solver_evidence": {
+        "path_valid": true,
+        "tag_sequence": [
+          "TK-209",
+          "V-643",
+          "J-219",
+          "V-644"
+        ]
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.svg",
+      "task_id": "pid_medium_42__directed_path_audit",
+      "task_type": "DIRECTED_PATH_AUDIT"
+    },
+    {
+      "diagram_id": "pid_medium_42",
+      "difficulty_tier": "MEDIUM",
+      "edit_type": "VALVE_STATE_FLIP",
+      "expected_schema": {
+        "reachable": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.graph.json",
+      "ground_truth": {
+        "reachable": true
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_medium_42.manifest.json",
+      "pair_id": "pid_medium_42__pair_valve_state_flip",
+      "pair_role": "base",
+      "question": "Following only solid directed process pipes and respecting displayed valve states (solid filled valves are closed and block flow; dashed signal lines carry no fluid), can fluid flow from TK-209 to TK-210?",
+      "reasoning_trace": "Path TK-209->TK-210: TK-209 -> V-643 -> J-219 -> V-644 -> P-204 -> CV-604 -> V-645 -> J-220 -> J-221 -> VES-519 -> TCV-146 -> J-225 -> VES-521 -> V-650 -> P-206 -> CV-606 -> V-651 -> TK-210",
+      "seed": 42,
+      "solver_evidence": {
+        "shortest_path": [
+          "TK-209",
+          "V-643",
+          "J-219",
+          "V-644",
+          "P-204",
+          "CV-604",
+          "V-645",
+          "J-220",
+          "J-221",
+          "VES-519",
+          "TCV-146",
+          "J-225",
+          "VES-521",
+          "V-650",
+          "P-206",
+          "CV-606",
+          "V-651",
+          "TK-210"
+        ],
+        "source": "TK-209",
+        "target": "TK-210"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_medium_42.svg",
+      "task_id": "pid_medium_42__pair_valve_state_flip__base",
+      "task_type": "FLOW_REACHABILITY"
+    },
+    {
+      "diagram_id": "pid_medium_42__cf_valve_state_flip",
+      "difficulty_tier": "MEDIUM",
+      "edit_type": "VALVE_STATE_FLIP",
+      "expected_schema": {
+        "reachable": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_medium_42__cf_valve_state_flip.graph.json",
+      "ground_truth": {
+        "reachable": false
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_medium_42__cf_valve_state_flip.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_medium_42__cf_valve_state_flip.manifest.json",
+      "pair_id": "pid_medium_42__pair_valve_state_flip",
+      "pair_role": "edit",
+      "question": "Following only solid directed process pipes and respecting displayed valve states (solid filled valves are closed and block flow; dashed signal lines carry no fluid), can fluid flow from TK-209 to TK-210?",
+      "reasoning_trace": "No open directed path from TK-209 to TK-210.",
+      "seed": 42,
+      "solver_evidence": {
+        "shortest_path": null,
+        "source": "TK-209",
+        "target": "TK-210"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_medium_42__cf_valve_state_flip.svg",
+      "task_id": "pid_medium_42__pair_valve_state_flip__edit",
+      "task_type": "FLOW_REACHABILITY"
+    },
+    {
+      "diagram_id": "pid_hard_42",
+      "difficulty_tier": "HARD",
+      "edit_type": null,
+      "expected_schema": {
+        "reachable": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.graph.json",
+      "ground_truth": {
+        "reachable": false
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Following only solid directed process pipes and respecting displayed valve states (solid filled valves are closed and block flow; dashed signal lines carry no fluid), can fluid flow from TK-444 to TK-445?",
+      "reasoning_trace": "No open directed path from TK-444 to TK-445.",
+      "seed": 42,
+      "solver_evidence": {
+        "shortest_path": null,
+        "source": "TK-444",
+        "target": "TK-445"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.svg",
+      "task_id": "pid_hard_42__flow_reachability",
+      "task_type": "FLOW_REACHABILITY"
+    },
+    {
+      "diagram_id": "pid_hard_42",
+      "difficulty_tier": "HARD",
+      "edit_type": null,
+      "expected_schema": {
+        "critical_valves": "sorted list of strings"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.graph.json",
+      "ground_truth": {
+        "critical_valves": []
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Identify all currently open manual isolation valves (gate or ball valves) whose individual closure alone completely disconnects directed process flow from TK-444 to TK-445. Return an empty list if none qualify or if TK-445 is already unreachable.",
+      "reasoning_trace": "Single-valve cut set for TK-444->TK-445: [].",
+      "seed": 42,
+      "solver_evidence": {
+        "critical_valves": [],
+        "source": "TK-444",
+        "target": "TK-445"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.svg",
+      "task_id": "pid_hard_42__isolation_valve_id",
+      "task_type": "ISOLATION_VALVE_ID"
+    },
+    {
+      "diagram_id": "pid_hard_42",
+      "difficulty_tier": "HARD",
+      "edit_type": null,
+      "expected_schema": {
+        "reachable_vessels": "sorted list of strings"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.graph.json",
+      "ground_truth": {
+        "reachable_vessels": []
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Suppose valve V-358 is forced CLOSED while all other displayed valve states remain unchanged. Which equipment units from [HX-120, HX-121, HX-122, P-262, P-263, P-264, TK-445, VES-645, VES-646, VES-647, VES-648, VES-649] remain reachable via directed process pipes from TK-444?",
+      "reasoning_trace": "Forcing V-358 closed leaves [] reachable from TK-444.",
+      "seed": 42,
+      "solver_evidence": {
+        "fault_valve": "V-358",
+        "reachable_vessels": [],
+        "source": "TK-444",
+        "target_equipment": [
+          "HX-120",
+          "HX-121",
+          "HX-122",
+          "P-262",
+          "P-263",
+          "P-264",
+          "TK-445",
+          "VES-645",
+          "VES-646",
+          "VES-647",
+          "VES-648",
+          "VES-649"
+        ]
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.svg",
+      "task_id": "pid_hard_42__valve_fault_impact",
+      "task_type": "VALVE_FAULT_IMPACT"
+    },
+    {
+      "diagram_id": "pid_hard_42",
+      "difficulty_tier": "HARD",
+      "edit_type": null,
+      "expected_schema": {
+        "pipe_connected_tags": "sorted list of strings"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.graph.json",
+      "ground_truth": {
+        "pipe_connected_tags": [
+          "HX-122",
+          "V-365"
+        ]
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "List all component tags directly joined to HX-121 by a single solid process pipe edge (considering either pipe direction and ignoring valve state). Exclude any components connected only by dashed signal lines.",
+      "reasoning_trace": "Direct process neighbors of HX-121: ['HX-122', 'V-365'] (excluded signal neighbors: ['TT-623']).",
+      "seed": 42,
+      "solver_evidence": {
+        "focus_tag": "HX-121",
+        "pipe_connected_tags": [
+          "HX-122",
+          "V-365"
+        ],
+        "signal_connected_tags": [
+          "TT-623"
+        ]
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.svg",
+      "task_id": "pid_hard_42__signal_vs_fluid_discrimination",
+      "task_type": "SIGNAL_VS_FLUID_DISCRIMINATION"
+    },
+    {
+      "diagram_id": "pid_hard_42",
+      "difficulty_tier": "HARD",
+      "edit_type": null,
+      "expected_schema": {
+        "path_valid": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.graph.json",
+      "ground_truth": {
+        "path_valid": true
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.manifest.json",
+      "pair_id": null,
+      "pair_role": "standalone",
+      "question": "Is the ordered tag sequence [TK-444 -> V-358] a valid traversable directed process path where every consecutive pair is joined by a solid process pipe in that direction and no valve along the path is closed?",
+      "reasoning_trace": "Directed path audit for ['TK-444', 'V-358']: True.",
+      "seed": 42,
+      "solver_evidence": {
+        "path_valid": true,
+        "tag_sequence": [
+          "TK-444",
+          "V-358"
+        ]
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.svg",
+      "task_id": "pid_hard_42__directed_path_audit",
+      "task_type": "DIRECTED_PATH_AUDIT"
+    },
+    {
+      "diagram_id": "pid_hard_42",
+      "difficulty_tier": "HARD",
+      "edit_type": "VALVE_STATE_FLIP",
+      "expected_schema": {
+        "reachable": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.graph.json",
+      "ground_truth": {
+        "reachable": false
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\base\\pid_hard_42.manifest.json",
+      "pair_id": "pid_hard_42__pair_valve_state_flip",
+      "pair_role": "base",
+      "question": "Following only solid directed process pipes and respecting displayed valve states (solid filled valves are closed and block flow; dashed signal lines carry no fluid), can fluid flow from TK-444 to TK-445?",
+      "reasoning_trace": "No open directed path from TK-444 to TK-445.",
+      "seed": 42,
+      "solver_evidence": {
+        "shortest_path": null,
+        "source": "TK-444",
+        "target": "TK-445"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\base\\artifacts\\pid_hard_42.svg",
+      "task_id": "pid_hard_42__pair_valve_state_flip__base",
+      "task_type": "FLOW_REACHABILITY"
+    },
+    {
+      "diagram_id": "pid_hard_42__cf_valve_state_flip",
+      "difficulty_tier": "HARD",
+      "edit_type": "VALVE_STATE_FLIP",
+      "expected_schema": {
+        "reachable": "boolean"
+      },
+      "graph_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_hard_42__cf_valve_state_flip.graph.json",
+      "ground_truth": {
+        "reachable": true
+      },
+      "image_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_hard_42__cf_valve_state_flip.png",
+      "manifest_path": "outputs\\diagrams\\pid_all_42\\edit\\pid_hard_42__cf_valve_state_flip.manifest.json",
+      "pair_id": "pid_hard_42__pair_valve_state_flip",
+      "pair_role": "edit",
+      "question": "Following only solid directed process pipes and respecting displayed valve states (solid filled valves are closed and block flow; dashed signal lines carry no fluid), can fluid flow from TK-444 to TK-445?",
+      "reasoning_trace": "Path TK-444->TK-445: TK-444 -> V-358 -> J-672 -> J-673 -> V-360 -> J-674 -> VES-645 -> PCV-278 -> J-677 -> J-678 -> VES-647 -> VES-648 -> FCV-510 -> V-365 -> HX-121 -> HX-122 -> V-366 -> VES-649 -> V-367 -> P-264 -> CV-380 -> V-368 -> TK-445",
+      "seed": 42,
+      "solver_evidence": {
+        "shortest_path": [
+          "TK-444",
+          "V-358",
+          "J-672",
+          "J-673",
+          "V-360",
+          "J-674",
+          "VES-645",
+          "PCV-278",
+          "J-677",
+          "J-678",
+          "VES-647",
+          "VES-648",
+          "FCV-510",
+          "V-365",
+          "HX-121",
+          "HX-122",
+          "V-366",
+          "VES-649",
+          "V-367",
+          "P-264",
+          "CV-380",
+          "V-368",
+          "TK-445"
+        ],
+        "source": "TK-444",
+        "target": "TK-445"
+      },
+      "svg_path": "outputs\\diagrams\\pid_all_42\\edit\\artifacts\\pid_hard_42__cf_valve_state_flip.svg",
+      "task_id": "pid_hard_42__pair_valve_state_flip__edit",
+      "task_type": "FLOW_REACHABILITY"
+    }
+  ],
+  "total_diagrams": 6,
+  "total_tasks": 21,
+  "version": "4.0.0"
+}
