@@ -1,6 +1,8 @@
 (() => {
   const MODELS_STORAGE_KEY = 'valvecheck_models_v1';
   const KEYS_SESSION_KEY = 'valvecheck_session_keys_v1';
+  const COLOR_SCHEME_KEY = 'color-scheme';
+  const GUIDE_SEEN_KEY = 'valvecheck_guide_seen_v1';
 
   const PROVIDER_META = {
     gemini: {
@@ -68,6 +70,8 @@
     activeStream: null,
     runStatusBusy: false,
     evalRunning: false,
+    guideSlide: 0,
+    allowReload: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -162,6 +166,119 @@
     $('zoom-img').src = url;
     $('zoom-title').textContent = title || 'Preview';
     $('zoom-dialog').showModal();
+  }
+
+  // --- Color Scheme (Dark Mode) Toggle ---
+  function getColorSchemeMeta() {
+    return document.querySelector('meta[name="color-scheme"]');
+  }
+
+  function getSystemScheme() {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  function getStoredScheme() {
+    try {
+      const val = localStorage.getItem(COLOR_SCHEME_KEY);
+      return val === 'light' || val === 'dark' ? val : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function applyColorScheme(stored) {
+    const meta = getColorSchemeMeta();
+    if (!meta) return;
+    meta.content = stored === 'light' || stored === 'dark' ? stored : 'light dark';
+  }
+
+  function toggleColorScheme() {
+    const stored = getStoredScheme();
+    const system = getSystemScheme();
+    const rendered = stored || system;
+    const target = rendered === 'dark' ? 'light' : 'dark';
+    const nextStored = target === system ? null : target;
+    try {
+      if (nextStored) localStorage.setItem(COLOR_SCHEME_KEY, nextStored);
+      else localStorage.removeItem(COLOR_SCHEME_KEY);
+    } catch {
+      // Apply in-memory even if storage is blocked
+    }
+    applyColorScheme(nextStored);
+  }
+
+  // --- 3-Slide Quick Start Guide ---
+  const GUIDE_SLIDE_COUNT = 3;
+
+  function markGuideSeen() {
+    try {
+      localStorage.setItem(GUIDE_SEEN_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function hasSeenGuide() {
+    try {
+      return localStorage.getItem(GUIDE_SEEN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function renderGuideSlide(index) {
+    const clamped = Math.max(0, Math.min(GUIDE_SLIDE_COUNT - 1, index));
+    state.guideSlide = clamped;
+    document.querySelectorAll('[data-guide-slide]').forEach((el) => {
+      const inactive = Number(el.dataset.guideSlide) !== clamped;
+      el.classList.toggle('guide-slide-inactive', inactive);
+      el.toggleAttribute('inert', inactive);
+      el.setAttribute('aria-hidden', inactive ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-guide-dot]').forEach((dot) => {
+      const active = Number(dot.dataset.guideDot) === clamped;
+      dot.classList.toggle('bg-pipe', active);
+      dot.classList.toggle('bg-slate-300', !active);
+      dot.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    $('guide-step-badge').textContent = `${clamped + 1} / ${GUIDE_SLIDE_COUNT}`;
+    $('guide-prev').disabled = clamped === 0;
+    $('guide-next').textContent = clamped === GUIDE_SLIDE_COUNT - 1 ? 'Get Started' : 'Next';
+  }
+
+  function openGuide(slide = 0) {
+    renderGuideSlide(slide);
+    const dlg = $('guide-dialog');
+    if (!dlg.open) dlg.showModal();
+  }
+
+  // --- Custom Reload Warning Dialog ---
+  function openReloadWarning(mode = 'confirm') {
+    const dlg = $('reload-warning-dialog');
+    const title = $('reload-warning-title');
+    const msg = $('reload-warning-msg');
+    const sub = $('reload-warning-sub');
+    const confirmBtn = $('reload-confirm-btn');
+    const stayBtn = $('reload-stay-btn');
+
+    if (mode === 'reloaded') {
+      title.textContent = 'Page was reloaded';
+      msg.textContent =
+        'Reloading cleared your session API keys, any in-progress generation or evaluation stream, and unsaved session state.';
+      sub.textContent = 'Re-enter your API keys under Evaluate before running a new evaluation.';
+      confirmBtn.classList.add('hidden');
+      stayBtn.textContent = 'Got it';
+    } else {
+      title.textContent = 'Reloading will lose your session';
+      msg.textContent =
+        'Reloading this page will clear all in-progress work, session API keys, and any unsaved dataset or evaluation state.';
+      sub.textContent = 'If a generation or evaluation is currently running, stay on this page until it completes.';
+      confirmBtn.classList.remove('hidden');
+      stayBtn.textContent = 'Stay on Page';
+    }
+
+    if (!dlg.open) dlg.showModal();
+    stayBtn.focus();
   }
 
   // --- Model Manager Modal & List ---
@@ -984,29 +1101,6 @@
     );
   }
 
-  async function handleDeleteRun() {
-    const runName = state.activeRunName;
-    if (!runName) return;
-    if (!confirm(`Delete "${runName}" diagrams and results?`)) return;
-    $('delete-run-btn').disabled = true;
-    try {
-      const res = await fetch('/api/runs/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ run_name: runName }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showRunStatus(data.error || 'Delete failed', 'Error', 0, false);
-        return;
-      }
-      showRunStatus(`Deleted ${runName} diagrams and results.`, 'Deleted', 100, false);
-      await loadRuns();
-    } finally {
-      $('delete-run-btn').disabled = false;
-    }
-  }
-
   async function handleStartEvaluation(e) {
     e.preventDefault();
     if (!state.activeRunName) return;
@@ -1105,7 +1199,6 @@
   });
   $('generate-form').addEventListener('submit', handleGenerate);
   $('validate-btn').addEventListener('click', handleValidate);
-  $('delete-run-btn').addEventListener('click', handleDeleteRun);
 
   // Model manager events
   $('open-add-model-btn').addEventListener('click', () => openModelDialog(null));
@@ -1174,22 +1267,83 @@
     $(fid).addEventListener('change', renderTasks);
   }
 
-  // Modal close + backdrop-click fallback
+  // Modal close + feature-detected light-dismiss fallback (when `closedby` is unsupported)
   for (const [dlgId, closeIds] of [
     ['generate-dialog', ['generate-close', 'generate-cancel']],
     ['model-dialog', ['model-close', 'model-cancel']],
     ['eval-plan-dialog', ['plan-close', 'plan-cancel']],
     ['zoom-dialog', ['zoom-close']],
+    ['guide-dialog', ['guide-close']],
   ]) {
     const dlg = $(dlgId);
     for (const cid of closeIds) {
       $(cid).addEventListener('click', () => dlg.close());
     }
-    dlg.addEventListener('click', (e) => {
-      if (e.target === dlg) dlg.close();
-    });
   }
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const isOutside = (e, dialog) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    for (const dlg of document.querySelectorAll('dialog[closedby="any"]')) {
+      let pressedOutside = false;
+      dlg.addEventListener('pointerdown', (e) => {
+        pressedOutside = isOutside(e, dlg);
+      });
+      dlg.addEventListener('pointerup', (e) => {
+        if (pressedOutside && isOutside(e, dlg)) dlg.close();
+      });
+    }
+  }
+
   $('open-generate-btn').addEventListener('click', () => $('generate-dialog').showModal());
+  $('theme-toggle-btn').addEventListener('click', toggleColorScheme);
+  window.addEventListener('storage', (e) => {
+    if (e.key === COLOR_SCHEME_KEY) applyColorScheme(e.newValue);
+  });
+
+  // Guide modal events
+  $('open-guide-btn').addEventListener('click', () => openGuide(0));
+  $('guide-prev').addEventListener('click', () => renderGuideSlide(state.guideSlide - 1));
+  $('guide-next').addEventListener('click', () => {
+    if (state.guideSlide >= GUIDE_SLIDE_COUNT - 1) {
+      $('guide-dialog').close();
+    } else {
+      renderGuideSlide(state.guideSlide + 1);
+    }
+  });
+  document.querySelectorAll('[data-guide-dot]').forEach((dot) => {
+    dot.addEventListener('click', () => renderGuideSlide(Number(dot.dataset.guideDot)));
+  });
+  $('guide-dialog').addEventListener('close', markGuideSeen);
+  $('guide-dialog').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (state.guideSlide < GUIDE_SLIDE_COUNT - 1) renderGuideSlide(state.guideSlide + 1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (state.guideSlide > 0) renderGuideSlide(state.guideSlide - 1);
+    }
+  });
+
+  // Custom reload warning dialog & unload protection
+  $('reload-stay-btn').addEventListener('click', () => $('reload-warning-dialog').close());
+  $('reload-confirm-btn').addEventListener('click', () => {
+    state.allowReload = true;
+    $('reload-warning-dialog').close();
+    window.location.reload();
+  });
+  window.addEventListener('keydown', (e) => {
+    const isReloadKey = e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r');
+    if (!isReloadKey) return;
+    e.preventDefault();
+    openReloadWarning('confirm');
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (state.allowReload) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 
   // Global delegation: zoom, KPI model focus, outside-click dismiss of run status
   document.addEventListener('click', (e) => {
@@ -1217,8 +1371,19 @@
   });
 
   // Boot
+  applyColorScheme(getStoredScheme());
   loadSavedModels();
   setView('generate');
   setSubtab('overview');
   loadRuns();
+
+  const navEntries = typeof performance !== 'undefined' && performance.getEntriesByType
+    ? performance.getEntriesByType('navigation')
+    : [];
+  const wasReloaded = navEntries.length > 0 && navEntries[0].type === 'reload';
+  if (wasReloaded) {
+    openReloadWarning('reloaded');
+  } else if (!hasSeenGuide()) {
+    openGuide(0);
+  }
 })();

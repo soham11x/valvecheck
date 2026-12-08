@@ -3,6 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      var s = localStorage.getItem('color-scheme');
+      if (s === 'light' || s === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = s;
+      }
+    } catch (e) {}
+  </script>
   <title>ValveCheck — P&amp;ID Visual Reasoning Benchmark</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -10,8 +19,8 @@
       theme: {
         extend: {
           colors: {
-            pipe: '#172e38',
-            signal: '#215e79',
+            pipe: '#18181b',
+            signal: '#3f3f46',
           },
         },
       },
@@ -49,9 +58,37 @@
           </button>
         </nav>
 
-        <div class="justify-self-end">
+        <div class="justify-self-end flex items-center gap-1.5">
+          <a href="https://github.com/soham11x/valvecheck" target="_blank" rel="noopener noreferrer"
+            title="View on GitHub" aria-label="View ValveCheck on GitHub"
+            class="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-pipe transition-colors">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+            </svg>
+          </a>
+          <button id="open-guide-btn" type="button" title="Quick Start Guide" aria-label="Open Quick Start Guide"
+            class="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-pipe transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" />
+            </svg>
+          </button>
+          <button id="theme-toggle-btn" type="button" title="Toggle color theme"
+            class="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-pipe transition-colors">
+            <span class="theme-opt-dark items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+              </svg>
+              <span class="sr-only">Switch to dark theme</span>
+            </span>
+            <span class="theme-opt-light items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+              </svg>
+              <span class="sr-only">Switch to light theme</span>
+            </span>
+          </button>
           <button id="open-generate-btn" type="button"
-            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors shadow-sm">
+            class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
@@ -82,12 +119,6 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
               </svg>
               <span>Validate</span>
-            </button>
-            <button id="delete-run-btn" type="button" title="Delete selected dataset diagrams and results" aria-label="Delete selected dataset"
-              class="p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-600 transition-colors disabled:opacity-40">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-              </svg>
             </button>
           </div>
 
@@ -134,10 +165,10 @@
             <div class="flex items-center gap-2 text-xs text-slate-500">
               <span id="models-selected-count">0 models selected</span>
               <span class="text-slate-300">·</span>
-              <span>API keys stay in browser session only &amp; are never saved to server disk.</span>
+              <span>Reloading the page clears API keys, active progress, and unsaved session state.</span>
             </div>
             <button id="open-eval-plan-btn" type="button"
-              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors disabled:opacity-40 shadow-sm">
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors disabled:opacity-40">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
               </svg>
@@ -282,7 +313,7 @@
           Cancel
         </button>
         <button id="gen-submit-btn" type="submit"
-          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors disabled:opacity-50 shadow-sm">
+          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors disabled:opacity-50">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
           </svg>
@@ -359,7 +390,7 @@
           Cancel
         </button>
         <button type="submit"
-          class="px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors shadow-sm">
+          class="px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors">
           Save Model
         </button>
       </div>
@@ -453,7 +484,7 @@
           Cancel
         </button>
         <button id="plan-start-btn" type="submit"
-          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors disabled:opacity-40 shadow-sm">
+          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pipe text-white text-sm font-medium hover:bg-signal transition-colors disabled:opacity-40">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
           </svg>
@@ -476,6 +507,205 @@
     </div>
     <div class="p-4 bg-white flex justify-center max-h-[82vh] overflow-auto">
       <img id="zoom-img" src="" alt="Diagram preview" class="max-w-full h-auto rounded" />
+    </div>
+  </dialog>
+
+  <!-- 3-Slide Quick Start Guide Modal (fixed-size grid stack, no scrollbar) -->
+  <dialog id="guide-dialog" closedby="any" aria-labelledby="guide-title" class="rounded-xl p-0 max-w-2xl w-[94vw] bg-white shadow-2xl border border-slate-200 overflow-hidden">
+    <div class="flex items-center justify-between px-5 py-3 border-b border-slate-200 bg-slate-50">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <h1 id="guide-title" class="text-sm font-semibold text-pipe truncate">Quick Start Guide</h1>
+        <span id="guide-step-badge" class="px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700 text-[11px] font-medium">1 / 3</span>
+      </div>
+      <button id="guide-close" type="button" title="Close guide" aria-label="Close guide"
+        class="p-1 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900 transition-colors">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="guide-slides-stack p-5 overflow-hidden">
+      <!-- Slide 1: What is ValveCheck? -->
+      <div data-guide-slide="0" class="guide-slide space-y-3.5">
+        <div class="space-y-1.5">
+          <h2 class="text-base font-semibold text-slate-900">What is ValveCheck?</h2>
+          <p class="text-xs leading-relaxed text-slate-600">
+            ValveCheck tests whether Vision-Language Models (VLMs) genuinely read engineering piping diagrams (P&amp;IDs) or just guess from text. Every diagram is generated from an exact graph and paired with an identical edit where <strong>only one valve flips open or closed</strong>—so every answer is graded 100% automatically.
+          </p>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">How to Read the Diagrams</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div class="flex items-center gap-3 rounded-lg bg-white border border-slate-200 px-3 py-2.5">
+              <svg class="w-10 h-4 flex-shrink-0" viewBox="0 0 36 16" aria-hidden="true">
+                <line x1="2" y1="8" x2="28" y2="8" stroke="#172e38" stroke-width="2.6" stroke-linecap="round" />
+                <polygon points="27,4 35,8 27,12" fill="#172e38" />
+              </svg>
+              <div>
+                <div class="font-medium text-slate-800">Process Pipe</div>
+                <div class="text-[11px] text-slate-500">Solid line with arrows showing fluid flow direction.</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-3 rounded-lg bg-white border border-slate-200 px-3 py-2.5">
+              <svg class="w-10 h-4 flex-shrink-0" viewBox="0 0 36 16" aria-hidden="true">
+                <line x1="2" y1="8" x2="34" y2="8" stroke="#215e79" stroke-width="2.4" stroke-dasharray="6 4" />
+              </svg>
+              <div>
+                <div class="font-medium text-slate-800">Instrument Signal</div>
+                <div class="text-[11px] text-slate-500">Dashed line for sensors/controllers—carries no fluid.</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-3 rounded-lg bg-white border border-slate-200 px-3 py-2.5">
+              <svg class="w-10 h-5 flex-shrink-0" viewBox="0 0 36 20" aria-hidden="true">
+                <line x1="2" y1="10" x2="8" y2="10" stroke="#172e38" stroke-width="2" />
+                <polygon points="8,4 18,10 8,16" fill="#ffffff" stroke="#172e38" stroke-width="2" />
+                <polygon points="28,4 18,10 28,16" fill="#ffffff" stroke="#172e38" stroke-width="2" />
+                <line x1="28" y1="10" x2="34" y2="10" stroke="#172e38" stroke-width="2" />
+              </svg>
+              <div>
+                <div class="font-medium text-slate-800">Open Valve</div>
+                <div class="text-[11px] text-slate-500">Hollow bowtie—fluid passes through this pipe.</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-3 rounded-lg bg-white border border-slate-200 px-3 py-2.5">
+              <svg class="w-10 h-5 flex-shrink-0" viewBox="0 0 36 20" aria-hidden="true">
+                <line x1="2" y1="10" x2="8" y2="10" stroke="#172e38" stroke-width="2" />
+                <polygon points="8,4 18,10 8,16" fill="#172e38" stroke="#172e38" stroke-width="2" />
+                <polygon points="28,4 18,10 28,16" fill="#172e38" stroke="#172e38" stroke-width="2" />
+                <line x1="28" y1="10" x2="34" y2="10" stroke="#172e38" stroke-width="2" />
+              </svg>
+              <div>
+                <div class="font-medium text-slate-800">Closed Valve</div>
+                <div class="text-[11px] text-slate-500">Solid filled bowtie—completely blocks fluid flow.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-[11px] text-slate-500">
+          <strong>Tip:</strong> Click any diagram or chart anywhere in the app to open a full-size zoom preview.
+        </p>
+      </div>
+
+      <!-- Slide 2: How the Website Works & Best Advice -->
+      <div data-guide-slide="1" class="guide-slide space-y-3" inert aria-hidden="true">
+        <div class="space-y-1">
+          <h2 class="text-base font-semibold text-slate-900">How the Website Works</h2>
+          <p class="text-xs leading-relaxed text-slate-600">
+            Work left-to-right across the three tabs in the header. The <strong>Dataset Run</strong> bar right below the header always controls which dataset you are viewing or testing.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+            <div class="font-semibold text-pipe">1. Diagrams</div>
+            <p class="text-[11px] text-slate-600 leading-relaxed">Click <strong>+ Generate</strong> to pick a seed &amp; tier, inspect base vs. edited pairs, and click <strong>Validate</strong> to audit hashes &amp; geometry.</p>
+          </div>
+          <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+            <div class="font-semibold text-pipe">2. Evaluate</div>
+            <p class="text-[11px] text-slate-600 leading-relaxed">Click <strong>+ Add Model</strong> (Gemini, OpenAI, OpenRouter, or Local), select models to compare, and click <strong>Review &amp; Run</strong>.</p>
+          </div>
+          <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+            <div class="font-semibold text-pipe">3. Results</div>
+            <p class="text-[11px] text-slate-600 leading-relaxed">Check leaderboards in <strong>Overview</strong>, side-by-side valve flips in <strong>Counterfactuals</strong>, and per-question logs in <strong>Tasks</strong>.</p>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-signal/30 bg-sky-50/70 p-3.5 space-y-1.5 text-xs">
+          <div class="font-semibold text-pipe">Best Advice for Testing the Entire App</div>
+          <ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-700 leading-relaxed">
+            <li><strong>Start small:</strong> Generate an <strong>easy</strong> run (seed <code>42</code> — 2 diagrams, 7 tasks) to verify your API key and speed before running <code>all</code>.</li>
+            <li><strong>Keep Blind Baseline ON:</strong> Runs every question a second time without the image so you can measure true Visual Gain.</li>
+            <li><strong>Compare or cap spend:</strong> Select 2 models for side-by-side comparison charts, or set <strong>Max Calls</strong> in the Review modal.</li>
+            <li><strong>Check Counterfactuals first:</strong> Fastest way to see whether a model actually noticed the single flipped valve.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Slide 3: Reading the Scores & Reload Warning -->
+      <div data-guide-slide="2" class="guide-slide space-y-3" inert aria-hidden="true">
+        <div class="space-y-1">
+          <h2 class="text-base font-semibold text-slate-900">Reading the Scores &amp; Session Rules</h2>
+          <p class="text-xs leading-relaxed text-slate-600">
+            Each run tests 5 visual tasks (flow reachability, isolation valves, fault impact, signal vs. fluid, and path audit) and summarizes model behavior with 3 key metrics:
+          </p>
+        </div>
+
+        <div class="space-y-1.5 text-xs">
+          <div class="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2">
+            <span class="font-semibold text-pipe">CFS (Counterfactual Flip Sensitivity):</span>
+            <span class="text-[11px] text-slate-600"> % of pairs where the model got <em>both</em> the base and single-valve-flipped diagrams right. <strong>Higher is better.</strong></span>
+          </div>
+          <div class="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2">
+            <span class="font-semibold text-pipe">Stubbornness:</span>
+            <span class="text-[11px] text-slate-600"> % of pairs where the model repeated the exact same answer even after the valve flipped. <strong>Lower is better.</strong></span>
+          </div>
+          <div class="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2">
+            <span class="font-semibold text-pipe">Visual Gain:</span>
+            <span class="text-[11px] text-slate-600"> Multimodal accuracy minus Text-Only Blind accuracy. <strong>Positive</strong> means the model genuinely relies on the image.</span>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs space-y-1">
+          <div class="flex items-center gap-1.5 font-semibold text-amber-900">
+            <svg class="w-4 h-4 flex-shrink-0 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+            </svg>
+            <span>Important: Avoid Reloading the Page</span>
+          </div>
+          <p class="text-[11px] text-amber-900/90 leading-relaxed">
+            Reloading or closing this tab loses all in-progress generation/evaluation streams, clears your session API keys, and resets unsaved dataset or session state.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 bg-slate-50">
+      <div class="flex items-center gap-1.5" role="tablist" aria-label="Guide slides">
+        <button type="button" data-guide-dot="0" aria-label="Slide 1" class="guide-dot w-2.5 h-2.5 rounded-full bg-pipe transition-colors"></button>
+        <button type="button" data-guide-dot="1" aria-label="Slide 2" class="guide-dot w-2.5 h-2.5 rounded-full bg-slate-300 transition-colors"></button>
+        <button type="button" data-guide-dot="2" aria-label="Slide 3" class="guide-dot w-2.5 h-2.5 rounded-full bg-slate-300 transition-colors"></button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="guide-prev" type="button"
+          class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50 disabled:opacity-40">
+          Back
+        </button>
+        <button id="guide-next" type="button" autofocus
+          class="px-4 py-1.5 rounded-lg bg-pipe text-white text-xs font-medium hover:bg-signal transition-colors">
+          Next
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Custom Reload Warning Modal -->
+  <dialog id="reload-warning-dialog" closedby="none" aria-labelledby="reload-warning-title" class="rounded-xl p-0 max-w-md w-[92vw] bg-white shadow-2xl border border-slate-200 overflow-hidden">
+    <div class="flex items-center gap-2.5 px-5 py-3.5 border-b border-amber-200 bg-amber-50">
+      <svg class="w-5 h-5 flex-shrink-0 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+      </svg>
+      <h1 id="reload-warning-title" class="text-sm font-semibold text-amber-950">Reloading will lose your session</h1>
+    </div>
+    <div class="p-5 space-y-3 text-xs text-slate-600 leading-relaxed">
+      <p id="reload-warning-msg">
+        Reloading this page will clear all in-progress work, session API keys, and any unsaved dataset or evaluation state.
+      </p>
+      <p id="reload-warning-sub" class="text-[11px] text-slate-500">
+        If an evaluation or generation is currently running, stay on this page until it completes.
+      </p>
+    </div>
+    <div class="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50">
+      <button id="reload-confirm-btn" type="button"
+        class="px-3.5 py-1.5 rounded-lg border border-rose-300 bg-white text-rose-700 text-xs font-medium hover:bg-rose-50 transition-colors">
+        Reload Anyway
+      </button>
+      <button id="reload-stay-btn" type="button" autofocus
+        class="px-4 py-1.5 rounded-lg bg-pipe text-white text-xs font-medium hover:bg-signal transition-colors">
+        Stay on Page
+      </button>
     </div>
   </dialog>
 

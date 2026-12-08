@@ -91,6 +91,11 @@ def test_viewer_store_and_http_endpoints(tmp_path: Path) -> None:
     html = body.decode("utf-8")
     assert "ValveCheck" in html
     assert 'closedby="any"' in html
+    assert 'id="delete-run-btn"' not in html
+    assert 'id="guide-dialog"' in html
+    assert 'id="reload-warning-dialog"' in html
+    assert 'id="theme-toggle-btn"' in html
+    assert 'name="color-scheme"' in html
 
     status, ctype, _ = dispatch_request(store, "/static/styles.css")
     assert status == 200

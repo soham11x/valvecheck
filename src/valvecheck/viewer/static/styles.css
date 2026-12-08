@@ -1,44 +1,184 @@
-/* Minimal utility accents alongside Tailwind CSS */
+/* ValveCheck Viewer styles — symmetric neutral grayscale light/dark themes */
 :root {
-  --vc-pipe: #172e38;
-  --vc-signal: #215e79;
+  --vc-pipe-light: #18181b;
+  --vc-pipe-dark: #f4f4f5;
+  --vc-signal-light: #3f3f46;
+  --vc-signal-dark: #d4d4d8;
+
+  --vc-pipe: var(--vc-pipe-light);
+  --vc-signal: var(--vc-signal-light);
+
+  --vc-scrollbar-track-light: #f4f4f5;
+  --vc-scrollbar-track-dark: #18181b;
+  --vc-scrollbar-thumb-light: #d4d4d8;
+  --vc-scrollbar-thumb-dark: #52525b;
+
+  --vc-page-bg: light-dark(#f4f4f5, #111113);
+  --vc-frame-bg: light-dark(#ffffff, #18181b);
+  --vc-surface: light-dark(#ffffff, #222226);
+  --vc-surface-muted: light-dark(#fafafa, #1c1c20);
+  --vc-surface-subtle: light-dark(#f4f4f5, #27272a);
+  --vc-border: light-dark(#e4e4e7, #323238);
+  --vc-border-strong: light-dark(#d4d4d8, #46464f);
+  --vc-text: light-dark(#18181b, #f4f4f5);
+  --vc-text-secondary: light-dark(#3f3f46, #d4d4d8);
+  --vc-text-muted: light-dark(#71717a, #a1a1aa);
+
+  --vc-scrollbar-track: light-dark(var(--vc-scrollbar-track-light), var(--vc-scrollbar-track-dark));
+  --vc-scrollbar-thumb: light-dark(var(--vc-scrollbar-thumb-light), var(--vc-scrollbar-thumb-dark));
+
+  color-scheme: light dark;
+  accent-color: light-dark(#3f3f46, #a1a1aa);
+  scrollbar-color: var(--vc-scrollbar-thumb) var(--vc-scrollbar-track);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --vc-pipe: light-dark(var(--vc-pipe-light), var(--vc-pipe-dark));
+    --vc-signal: light-dark(var(--vc-signal-light), var(--vc-signal-dark));
+  }
 }
 
 html {
   scrollbar-gutter: stable;
 }
 
-/* Sleek thin custom scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+body {
+  background-color: var(--vc-page-bg);
+  color: var(--vc-text);
 }
 
-::-webkit-scrollbar-track {
-  background: #f1f5f9;
+/* Clean color-only hover & crisp focus on all buttons & header icon links (no button shadows) */
+button,
+header a {
+  box-shadow: none !important;
 }
 
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 9999px;
+button:not(:disabled),
+header a {
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+button:focus-visible,
+header a:focus-visible {
+  outline: 2px solid var(--vc-pipe);
+  outline-offset: 2px;
 }
 
-/* Custom inner page border frame (box-sizing keeps layout stable) */
+/* Neutral light-mode surface & hover colors (exact inverse of dark mode, no blue tint) */
+:is(.bg-sky-50\/60, .bg-sky-50\/70, .bg-sky-50\/50, .bg-sky-50\/40, .bg-sky-50\/30) {
+  background-color: #f4f4f5 !important;
+}
+
+:is(.bg-sky-50\/60, .bg-sky-50\/70):hover {
+  background-color: #e4e4e7 !important;
+}
+
+button.bg-white:not(:disabled):hover,
+header a.bg-white:hover {
+  background-color: #f4f4f5 !important;
+  border-color: #a1a1aa !important;
+  color: #18181b !important;
+}
+
+:is(button.bg-pipe, .sub-tab.bg-pipe):not(:disabled):hover {
+  background-color: #3f3f46 !important;
+  color: #ffffff !important;
+}
+
+.nav-tab:not(.bg-white):hover,
+.sub-tab:not(.bg-pipe):hover {
+  background-color: #e4e4e7 !important;
+  color: #18181b !important;
+}
+
+/* Legacy scrollbar fallback for browsers without scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--vc-scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--vc-scrollbar-thumb);
+    border-radius: 9999px;
+  }
+}
+
+/* Theme toggle icon branching — CSS-driven from <meta name="color-scheme"> + OS preference */
+.theme-opt-dark {
+  display: inline-flex;
+}
+
+.theme-opt-light {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-dark {
+    display: none;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-light {
+    display: inline-flex;
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-dark {
+  display: none;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-light {
+  display: inline-flex;
+}
+
+/* Fixed-size Quick Start Guide slide stack (all slides share 1 grid cell so height never jumps) */
+.guide-slides-stack {
+  display: grid;
+}
+
+.guide-slide {
+  grid-area: 1 / 1;
+}
+
+.guide-slide.guide-slide-inactive {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* Custom inner page border frame */
 .page-frame {
   box-sizing: border-box;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--vc-border);
   border-radius: 14px;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  background: var(--vc-frame-bg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+/* Native modal scroll containment & backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
 }
 
 dialog::backdrop {
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(9, 9, 11, 0.72);
   backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .cf-highlight-box {
@@ -53,6 +193,7 @@ dialog::backdrop {
 .diagram-thumb {
   cursor: zoom-in;
   transition: transform 0.15s ease;
+  background-color: #ffffff;
 }
 
 .diagram-thumb:hover {
@@ -68,9 +209,9 @@ dialog::backdrop {
   width: 15px;
   height: 15px;
   border-radius: 9999px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: #64748b;
+  border: 1px solid var(--vc-border-strong);
+  background: var(--vc-surface-muted);
+  color: var(--vc-text-muted);
   font-size: 10px;
   font-weight: 700;
   font-style: normal;
@@ -83,9 +224,8 @@ dialog::backdrop {
 
 .info-tip:hover,
 .info-tip:focus-visible {
-  border-color: var(--vc-signal);
-  color: var(--vc-signal);
-  background: #eff6ff;
+  border-color: var(--vc-pipe);
+  color: var(--vc-pipe);
   outline: none;
 }
 
@@ -99,15 +239,16 @@ dialog::backdrop {
   max-width: 240px;
   padding: 6px 9px;
   border-radius: 8px;
-  background: #0f172a;
-  color: #f8fafc;
+  background: #18181b;
+  color: #f4f4f5;
+  border: 1px solid #3f3f46;
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 11px;
   font-weight: 400;
   line-height: 1.35;
   text-align: left;
   white-space: normal;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.14s ease, transform 0.14s ease;
@@ -118,4 +259,364 @@ dialog::backdrop {
 .info-tip:focus-visible::after {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+/* Neutral grayish dark theme (follows OS preference unless overridden to light) */
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) body {
+    background-color: #111113 !important;
+    color: #f4f4f5 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) header {
+    background-color: rgba(24, 24, 27, 0.95) !important;
+    border-color: #323238 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) main {
+    background-color: #18181b !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/80) {
+    background-color: #222226 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.bg-slate-50, .bg-slate-50\/60) {
+    background-color: #1c1c20 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.bg-slate-100, .bg-slate-100\/80, .bg-slate-200\/80) {
+    background-color: #27272a !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.bg-sky-50\/60, .bg-sky-50\/70, .bg-sky-50\/50, .bg-sky-50\/40, .bg-sky-50\/30) {
+    background-color: #27272a !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.bg-sky-50\/60, .bg-sky-50\/70):hover {
+    background-color: #32323a !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .bg-amber-50 {
+    background-color: rgba(120, 53, 15, 0.25) !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.bg-emerald-100\/75, .bg-emerald-100\/55, .bg-emerald-100\/85) {
+    background-color: rgba(6, 78, 59, 0.32) !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.bg-rose-100\/75, .bg-rose-100\/55, .bg-rose-100\/85) {
+    background-color: rgba(136, 19, 55, 0.32) !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.border-slate-100, .border-slate-200, .border-slate-200\/70, .border-slate-300, .border-signal\/30, .border-signal\/40) {
+    border-color: #3a3a42 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.border-amber-200, .border-amber-300) {
+    border-color: rgba(217, 119, 6, 0.45) !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .border-emerald-300 {
+    border-color: rgba(16, 185, 129, 0.4) !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .border-rose-300 {
+    border-color: rgba(244, 63, 94, 0.45) !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.text-slate-900, .text-slate-800) {
+    color: #f4f4f5 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .text-slate-700 {
+    color: #e4e4e7 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .text-slate-600 {
+    color: #d4d4d8 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.text-slate-500, .text-slate-400) {
+    color: #a1a1aa !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .text-pipe {
+    color: #f4f4f5 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .text-signal {
+    color: #d4d4d8 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.text-amber-950, .text-amber-900, .text-amber-900\/90) {
+    color: #fde68a !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .text-emerald-700 {
+    color: #6ee7b7 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(.text-rose-700, .text-rose-800) {
+    color: #fda4af !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .bg-pipe {
+    background-color: #3f3f46 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(button.bg-pipe, .sub-tab.bg-pipe) {
+    background-color: #f4f4f5 !important;
+    color: #18181b !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(button.bg-pipe, .sub-tab.bg-pipe):not(:disabled):hover {
+    background-color: #d4d4d8 !important;
+    color: #09090b !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .guide-dot.bg-pipe {
+    background-color: #f4f4f5 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) :is(button.bg-white, header a.bg-white):not(:disabled):hover {
+    background-color: #32323a !important;
+    border-color: #52525b !important;
+    color: #ffffff !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .nav-tab:not(.bg-white):hover,
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .sub-tab:not(.bg-pipe):hover {
+    background-color: #32323a !important;
+    color: #ffffff !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .nav-tab.bg-white {
+    background-color: #3a3a42 !important;
+    color: #ffffff !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) button.hover\:bg-slate-200:not(:disabled):hover,
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) button.hover\:bg-slate-100:not(:disabled):hover {
+    background-color: #32323a !important;
+    color: #ffffff !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) button.hover\:bg-rose-50:not(:disabled):hover {
+    background-color: rgba(159, 18, 57, 0.32) !important;
+    border-color: rgba(244, 63, 94, 0.65) !important;
+    color: #fecdd3 !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .bg-signal {
+    background-color: #71717a !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .bg-slate-300 {
+    background-color: #52525b !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .diagram-thumb {
+    background-color: #ffffff !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) #zoom-dialog .bg-white {
+    background-color: #ffffff !important;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) #guide-dialog svg line[stroke="#172e38"],
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) #guide-dialog svg polygon[stroke="#172e38"] {
+    stroke: #e4e4e7;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) #guide-dialog svg polygon[fill="#172e38"] {
+    fill: #e4e4e7;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) #guide-dialog svg polygon[fill="#ffffff"] {
+    fill: #222226;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) #guide-dialog svg line[stroke="#215e79"] {
+    stroke: #a1a1aa;
+  }
+}
+
+/* Explicit dark override (when OS is light but user toggled dark) */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) body {
+  background-color: #111113 !important;
+  color: #f4f4f5 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) header {
+  background-color: rgba(24, 24, 27, 0.95) !important;
+  border-color: #323238 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) main {
+  background-color: #18181b !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/80) {
+  background-color: #222226 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.bg-slate-50, .bg-slate-50\/60) {
+  background-color: #1c1c20 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.bg-slate-100, .bg-slate-100\/80, .bg-slate-200\/80) {
+  background-color: #27272a !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.bg-sky-50\/60, .bg-sky-50\/70, .bg-sky-50\/50, .bg-sky-50\/40, .bg-sky-50\/30) {
+  background-color: #27272a !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.bg-sky-50\/60, .bg-sky-50\/70):hover {
+  background-color: #32323a !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .bg-amber-50 {
+  background-color: rgba(120, 53, 15, 0.25) !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.bg-emerald-100\/75, .bg-emerald-100\/55, .bg-emerald-100\/85) {
+  background-color: rgba(6, 78, 59, 0.32) !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.bg-rose-100\/75, .bg-rose-100\/55, .bg-rose-100\/85) {
+  background-color: rgba(136, 19, 55, 0.32) !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.border-slate-100, .border-slate-200, .border-slate-200\/70, .border-slate-300, .border-signal\/30, .border-signal\/40) {
+  border-color: #3a3a42 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.border-amber-200, .border-amber-300) {
+  border-color: rgba(217, 119, 6, 0.45) !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .border-emerald-300 {
+  border-color: rgba(16, 185, 129, 0.4) !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .border-rose-300 {
+  border-color: rgba(244, 63, 94, 0.45) !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.text-slate-900, .text-slate-800) {
+  color: #f4f4f5 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .text-slate-700 {
+  color: #e4e4e7 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .text-slate-600 {
+  color: #d4d4d8 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.text-slate-500, .text-slate-400) {
+  color: #a1a1aa !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .text-pipe {
+  color: #f4f4f5 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .text-signal {
+  color: #d4d4d8 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.text-amber-950, .text-amber-900, .text-amber-900\/90) {
+  color: #fde68a !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(.text-rose-700, .text-rose-800) {
+  color: #fda4af !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .bg-pipe {
+  background-color: #3f3f46 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(button.bg-pipe, .sub-tab.bg-pipe) {
+  background-color: #f4f4f5 !important;
+  color: #18181b !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(button.bg-pipe, .sub-tab.bg-pipe):not(:disabled):hover {
+  background-color: #d4d4d8 !important;
+  color: #09090b !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .guide-dot.bg-pipe {
+  background-color: #f4f4f5 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) :is(button.bg-white, header a.bg-white):not(:disabled):hover {
+  background-color: #32323a !important;
+  border-color: #52525b !important;
+  color: #ffffff !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .nav-tab:not(.bg-white):hover,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .sub-tab:not(.bg-pipe):hover {
+  background-color: #32323a !important;
+  color: #ffffff !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .nav-tab.bg-white {
+  background-color: #3a3a42 !important;
+  color: #ffffff !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) button.hover\:bg-slate-200:not(:disabled):hover,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) button.hover\:bg-slate-100:not(:disabled):hover {
+  background-color: #32323a !important;
+  color: #ffffff !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) button.hover\:bg-rose-50:not(:disabled):hover {
+  background-color: rgba(159, 18, 57, 0.32) !important;
+  border-color: rgba(244, 63, 94, 0.65) !important;
+  color: #fecdd3 !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .bg-signal {
+  background-color: #71717a !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .bg-slate-300 {
+  background-color: #52525b !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .diagram-thumb {
+  background-color: #ffffff !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) #zoom-dialog .bg-white {
+  background-color: #ffffff !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) #guide-dialog svg line[stroke="#172e38"],
+:root:has(> head > meta[name="color-scheme"][content="dark"]) #guide-dialog svg polygon[stroke="#172e38"] {
+  stroke: #e4e4e7;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) #guide-dialog svg polygon[fill="#172e38"] {
+  fill: #e4e4e7;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) #guide-dialog svg polygon[fill="#ffffff"] {
+  fill: #222226;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) #guide-dialog svg line[stroke="#215e79"] {
+  stroke: #a1a1aa;
 }
