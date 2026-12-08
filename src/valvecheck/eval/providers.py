@@ -16,8 +16,6 @@ def _load_env() -> None:
 
         load_dotenv()
     except ImportError:
-        import os
-
         env_path = Path(".env")
         if env_path.exists():
             for line in env_path.read_text(encoding="utf-8").splitlines():
@@ -44,19 +42,13 @@ def _extract_openai_reasoning(obj: Any) -> str:
             val = extra.get(key)
             if isinstance(val, str) and val:
                 return val
-        details = extra.get("reasoning_details")
-        if isinstance(details, list):
-            parts: list[str] = []
-            for item in details:
-                if isinstance(item, dict):
-                    txt = item.get("text")
-                    if isinstance(txt, str) and txt:
-                        parts.append(txt)
-            if parts:
-                return "".join(parts)
-    details = getattr(obj, "reasoning_details", None)
+    details = (
+        extra.get("reasoning_details")
+        if isinstance(extra, dict) and "reasoning_details" in extra
+        else getattr(obj, "reasoning_details", None)
+    )
     if isinstance(details, list):
-        parts = []
+        parts: list[str] = []
         for item in details:
             txt = item.get("text") if isinstance(item, dict) else getattr(item, "text", None)
             if isinstance(txt, str) and txt:
@@ -344,16 +336,18 @@ class OpenAICompatibleProvider(VLMProvider):
                     max_tokens=max_output_tokens,
                 )
                 usage = getattr(response, "usage", None)
-                ch0 = response.choices[0]
-                finish_reason = getattr(ch0, "finish_reason", None)
-                msg = ch0.message
-                r_text = _extract_openai_reasoning(msg)
-                if r_text:
-                    reasoning_parts.append(r_text)
-                    if on_reasoning_chunk is not None:
-                        on_reasoning_chunk(r_text)
-                if msg.content:
-                    content_parts.append(msg.content)
+                choices = getattr(response, "choices", None) or []
+                if choices:
+                    ch0 = choices[0]
+                    finish_reason = getattr(ch0, "finish_reason", None)
+                    msg = ch0.message
+                    r_text = _extract_openai_reasoning(msg)
+                    if r_text:
+                        reasoning_parts.append(r_text)
+                        if on_reasoning_chunk is not None:
+                            on_reasoning_chunk(r_text)
+                    if msg.content:
+                        content_parts.append(msg.content)
             else:
                 raise
 

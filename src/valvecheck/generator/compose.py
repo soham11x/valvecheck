@@ -20,7 +20,7 @@ FAMILIES_BY_TIER = {
 MEASUREMENTS = ("flow", "temperature", "pressure")
 
 
-def _pick_valve_pattern(rng, pattern_name):
+def _pick_valve_pattern(pattern_name):
     """Return explicit manual valve states for diverse isolation scenarios."""
     patterns = {
         "bypass_closed": {"main": "open", "bypass": "closed", "series": "open", "branch_b": "open"},
@@ -39,7 +39,7 @@ def _pick_valve_pattern(rng, pattern_name):
 def _build_series_bypass(spec, rng):
     """Easy family: series train with a local exchanger bypass and varied stage/side layout."""
     pattern_name = rng.choice(["bypass_closed", "bypass_active", "series_blocked"])
-    st = _pick_valve_pattern(rng, pattern_name)
+    st = _pick_valve_pattern(pattern_name)
     measurement = rng.choice(MEASUREMENTS)
     swap_stage_order = rng.choice([False, True])
     bypass_side = rng.choice(["above", "below"])
@@ -92,7 +92,7 @@ def _build_series_bypass(spec, rng):
 def _build_series_relief_train(spec, rng):
     """Easy family: series train with control loop, pressure-relief vent, and vessel transfer."""
     pattern_name = rng.choice(["bypass_closed", "series_blocked"])
-    st = _pick_valve_pattern(rng, pattern_name)
+    st = _pick_valve_pattern(pattern_name)
     measurement = rng.choice(MEASUREMENTS)
     swap_stage_order = rng.choice([False, True])
     vent_side = rng.choice(["above", "below"])
@@ -141,7 +141,7 @@ def _build_series_relief_train(spec, rng):
 def _build_split_bypass_pump(spec, rng):
     """Easy family: parallel pump pair in series with a control loop and receiving transfer."""
     pattern_name = rng.choice(["branch_blocked", "series_blocked"])
-    st = _pick_valve_pattern(rng, pattern_name)
+    st = _pick_valve_pattern(pattern_name)
     measurement = rng.choice(MEASUREMENTS)
     swap_stage_order = rng.choice([False, True])
     flip_pump_block = rng.choice([False, True])
@@ -200,7 +200,7 @@ def _build_split_bypass_pump(spec, rng):
 def _build_parallel_branches(spec, rng):
     """Medium family: two parallel treatment branches feeding a shared downstream train."""
     pattern_name = rng.choice(["branch_blocked", "series_blocked"])
-    st = _pick_valve_pattern(rng, pattern_name)
+    st = _pick_valve_pattern(pattern_name)
     flip_branches = rng.choice([False, True])
     meas_hx, meas_pump = rng.sample(MEASUREMENTS, 2)
 
@@ -283,7 +283,7 @@ def _build_parallel_branches(spec, rng):
 def _build_parallel_pumps_branches(spec, rng):
     """Medium family: parallel pumps feeding separate treatment branches and a merge."""
     pattern_name = rng.choice(["branch_blocked", "bypass_active"])
-    st = _pick_valve_pattern(rng, pattern_name)
+    st = _pick_valve_pattern(pattern_name)
     flip_branches = rng.choice([False, True])
     flip_pump_block = rng.choice([False, True])
     measurement = rng.choice(MEASUREMENTS)
@@ -354,7 +354,7 @@ def _build_parallel_pumps_branches(spec, rng):
 def _build_multi_source_train(spec, rng):
     """Medium family: two explicit source branches feeding a mixer and downstream train."""
     pattern_name = rng.choice(["branch_blocked", "bypass_active", "series_blocked"])
-    st = _pick_valve_pattern(rng, pattern_name)
+    st = _pick_valve_pattern(pattern_name)
     flip_sources = rng.choice([False, True])
     swap_downstream = rng.choice([False, True])
     bypass_side = rng.choice(["above", "below"])
@@ -431,7 +431,7 @@ def _build_multi_source_train(spec, rng):
 def _build_nested_branch(spec, rng):
     """Hard family: outer parallel branches with nested bypass & parallel pumps, plus lower-band downstream."""
     pattern_name = rng.choice(["bypass_active", "branch_blocked"])
-    st = _pick_valve_pattern(rng, pattern_name)
+    st = _pick_valve_pattern(pattern_name)
     flip_branches = rng.choice([False, True])
     flip_pump_block = rng.choice([False, True])
     swap_band2 = rng.choice([False, True])
@@ -544,7 +544,7 @@ def _build_nested_branch(spec, rng):
 def _build_multi_source_nested(spec, rng):
     """Hard family: two sources feeding a mixer, then outer split with nested bypass & parallel pumps."""
     pattern_name = rng.choice(["bypass_active", "branch_blocked"])
-    st = _pick_valve_pattern(rng, pattern_name)
+    st = _pick_valve_pattern(pattern_name)
     flip_sources = rng.choice([False, True])
     flip_branches = rng.choice([False, True])
     flip_pump_block = rng.choice([False, True])
@@ -652,7 +652,7 @@ def _build_multi_source_nested(spec, rng):
 def _build_dual_stage_nested(spec, rng):
     """Hard family: two sequential parallel-split stages connected via mid-train relief to vessel transfer."""
     pattern_name = rng.choice(["bypass_active", "branch_blocked"])
-    st = _pick_valve_pattern(rng, pattern_name)
+    st = _pick_valve_pattern(pattern_name)
     flip_stage1 = rng.choice([False, True])
     flip_stage2 = rng.choice([False, True])
     flip_pump_block = rng.choice([False, True])

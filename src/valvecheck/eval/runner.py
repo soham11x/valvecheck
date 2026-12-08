@@ -15,6 +15,7 @@ from typing import Any
 from valvecheck.eval.cache import ResponseCache
 from valvecheck.eval.grader import DeterministicGrader
 from valvecheck.eval.providers import VLMProvider, create_provider
+from valvecheck.paths import resolve_manifest_asset
 from valvecheck.schemas import (
     DatasetManifest,
     EvalResult,
@@ -165,11 +166,12 @@ def classify_provider_error(
         "invalid token",
         "user not found",
         "missing api key",
+        "requires api_key",
         "is not set",
     )
     if (
         status in (401, 403)
-        or bool(cls_names & {"AuthenticationError", "PermissionDeniedError", "EnvironmentError"})
+        or bool(cls_names & {"AuthenticationError", "PermissionDeniedError"})
         or any(tok in msg for tok in auth_tokens)
     ):
         return {
@@ -311,10 +313,6 @@ def classify_provider_error(
         "user_action": "Wait a moment or lower RPM Limit, then restart the evaluation (already completed tasks are cached).",
         "raw_error": combined_raw,
     }
-
-
-def _is_retryable_error(exc: Exception) -> bool:
-    return bool(classify_provider_error(exc)["retryable"])
 
 
 def _validate_base_url(base_url: str | None, *, provider: str, model_id: str) -> None:
@@ -486,14 +484,15 @@ class EvalRunner:
             if isinstance(manifest_path, (str, Path))
             else [Path(p) for p in manifest_path]
         )
-        task_entries: list[tuple[TaskRecord, str]] = []
+        task_entries: list[tuple[TaskRecord, str, Path]] = []
         for mp in manifest_paths:
             manifest_data = json.loads(mp.read_text(encoding="utf-8"))
             manifest = DatasetManifest.model_validate(manifest_data)
             for t in manifest.tasks:
-                task_entries.append((t, str(manifest.schema_version)))
-        tasks = [t for t, _ in task_entries]
-        schema_by_task_idx = [sv for _, sv in task_entries]
+                task_entries.append((t, str(manifest.schema_version), mp.parent))
+        tasks = [t for t, _, _ in task_entries]
+        schema_by_task_idx = [sv for _, sv, _ in task_entries]
+        manifest_dir_by_task_idx = [mdir for _, _, mdir in task_entries]
 
         model_params_str = json.dumps(
             {"temperature": temperature, "max_output_tokens": max_output_tokens},
@@ -528,11 +527,15 @@ class EvalRunner:
                     img_path: Path | None = None
                     img_hash = "text_only"
                     if mode == "multimodal":
-                        chosen = str(task.image_path).replace("\\", "/")
-                        img_path = Path(chosen)
-                        if chosen not in image_hash_cache:
-                            image_hash_cache[chosen] = _file_sha256(img_path)
-                        img_hash = image_hash_cache[chosen]
+                        img_path = resolve_manifest_asset(
+                            task.image_path,
+                            manifest_dir_by_task_idx[tidx],
+                            diagram_id=task.diagram_id,
+                        )
+                        img_key = img_path.as_posix()
+                        if img_key not in image_hash_cache:
+                            image_hash_cache[img_key] = _file_sha256(img_path)
+                        img_hash = image_hash_cache[img_key]
 
                     user_prompt = _format_user_prompt(task, mode)
                     cache_key = self.cache.make_key(
@@ -547,8 +550,9 @@ class EvalRunner:
                     )
                     plan.append((model_cfg, mode, task, img_path, user_prompt, cache_key))
 
-        uncached_count = sum(1 for *_, ck in plan if self.cache.get(ck) is None)
-        cached_count = len(plan) - uncached_count
+        cached_keys = self.cache.get_existing_keys([ck for *_, ck in plan])
+        cached_count = sum(1 for *_, ck in plan if ck in cached_keys)
+        uncached_count = len(plan) - cached_count
         multimodal_count = sum(1 for _, m, *_ in plan if m == "multimodal")
         text_only_count = sum(1 for _, m, *_ in plan if m == "text_only")
 
@@ -573,6 +577,54 @@ class EvalRunner:
         max_retries = 4 if retry else 0
         total_plan = len(plan)
 
+        def _record_abort(
+            abort_exc: EvaluationAbortedError,
+            *,
+            idx: int,
+            mode: str | None = None,
+            print_line: bool = False,
+        ) -> None:
+            self.last_run_summary = {
+                "total_planned": total_plan,
+                "completed": len(results_with_tasks),
+                "skipped": skipped_count,
+                "live_calls": live_calls,
+                "aborted": True,
+                "error": abort_exc.to_dict(),
+            }
+            if progress_callback is not None:
+                ev: dict[str, Any] = {
+                    "stage": "eval_aborted",
+                    "idx": idx,
+                    "total": total_plan,
+                    **abort_exc.to_dict(),
+                }
+                if mode is not None:
+                    ev["mode"] = mode
+                progress_callback(ev)
+            elif print_line:
+                print(
+                    f"[{idx}/{total_plan}] ABORTED {abort_exc.model_id} ({mode or ''}) "
+                    f"{abort_exc.task_id or ''} — {abort_exc}",
+                    flush=True,
+                )
+
+        def _make_cancel_abort(
+            *, idx: int, provider_name: str, model_id: str, task_id: str
+        ) -> EvaluationAbortedError:
+            return EvaluationAbortedError(
+                code="USER_CANCELLED",
+                title="Evaluation Stopped by User",
+                message=f"Stopped at step {idx}/{total_plan} ({len(results_with_tasks)} task(s) completed before stopping).",
+                user_action="Click Review & Restart Evaluation when you are ready to run again (any completed tasks remain cached).",
+                provider=provider_name,
+                model_id=model_id,
+                task_id=task_id,
+                retryable=False,
+                attempts=0,
+                raw_error="Stopped by user request.",
+            )
+
         # If a real provider has all tasks cached and max_calls != 0, run lightweight credential check
         # so invalid API keys or wrong/deprecated models are still caught immediately.
         if (
@@ -584,7 +636,7 @@ class EvalRunner:
                 m_uncached = sum(
                     1
                     for mc, _, _, _, _, ck in plan
-                    if mc is model_cfg and self.cache.get(ck) is None
+                    if mc is model_cfg and ck not in cached_keys
                 )
                 if m_uncached > 0:
                     continue
@@ -622,23 +674,7 @@ class EvalRunner:
                             attempts=1,
                             raw_error=info["raw_error"],
                         )
-                        self.last_run_summary = {
-                            "total_planned": total_plan,
-                            "completed": 0,
-                            "skipped": 0,
-                            "live_calls": 0,
-                            "aborted": True,
-                            "error": abort_exc.to_dict(),
-                        }
-                        if progress_callback is not None:
-                            progress_callback(
-                                {
-                                    "stage": "eval_aborted",
-                                    "idx": 0,
-                                    "total": total_plan,
-                                    **abort_exc.to_dict(),
-                                }
-                            )
+                        _record_abort(abort_exc, idx=0)
                         raise abort_exc from exc
 
         for idx, (model_cfg, mode, task, img_path, user_prompt, cache_key) in enumerate(
@@ -648,37 +684,19 @@ class EvalRunner:
             model_id = model_cfg["model_id"]
 
             if cancel_event is not None and cancel_event.is_set():
-                abort_exc = EvaluationAbortedError(
-                    code="USER_CANCELLED",
-                    title="Evaluation Stopped by User",
-                    message=f"Stopped at step {idx}/{total_plan} ({len(results_with_tasks)} task(s) completed before stopping).",
-                    user_action="Click Review & Restart Evaluation when you are ready to run again (any completed tasks remain cached).",
-                    provider=provider_name,
+                abort_exc = _make_cancel_abort(
+                    idx=idx,
+                    provider_name=provider_name,
                     model_id=model_id,
                     task_id=task.task_id,
-                    retryable=False,
-                    attempts=0,
-                    raw_error="Stopped by user request.",
                 )
-                self.last_run_summary = {
-                    "total_planned": total_plan,
-                    "completed": len(results_with_tasks),
-                    "skipped": skipped_count,
-                    "live_calls": live_calls,
-                    "aborted": True,
-                    "error": abort_exc.to_dict(),
-                }
-                if progress_callback is not None:
-                    progress_callback(
-                        {
-                            "stage": "eval_aborted",
-                            "idx": idx,
-                            "total": total_plan,
-                            "mode": mode,
-                            **abort_exc.to_dict(),
-                        }
-                    )
+                _record_abort(abort_exc, idx=idx, mode=mode)
                 raise abort_exc
+
+            cached = self.cache.get(cache_key)
+            if cached is None and max_calls is not None and live_calls >= max_calls:
+                skipped_count += 1
+                continue
 
             if progress_callback is not None:
                 progress_callback(
@@ -704,7 +722,6 @@ class EvalRunner:
                 "max_output_tokens": max_output_tokens,
             }
 
-            cached = self.cache.get(cache_key)
             if cached is not None:
                 payload = cached
                 source = "cached"
@@ -724,8 +741,6 @@ class EvalRunner:
                         flush=True,
                     )
             else:
-                if max_calls is not None and live_calls >= max_calls:
-                    continue
                 pkey = (provider_name, model_id, model_cfg.get("base_url"))
                 if pkey not in providers:
                     try:
@@ -769,24 +784,7 @@ class EvalRunner:
                             request_payload=request_payload,
                             response_payload=abort_exc.to_dict(),
                         )
-                        self.last_run_summary = {
-                            "total_planned": total_plan,
-                            "completed": len(results_with_tasks),
-                            "skipped": skipped_count,
-                            "live_calls": live_calls,
-                            "aborted": True,
-                            "error": abort_exc.to_dict(),
-                        }
-                        if progress_callback is not None:
-                            progress_callback(
-                                {
-                                    "stage": "eval_aborted",
-                                    "idx": idx,
-                                    "total": total_plan,
-                                    "mode": mode,
-                                    **abort_exc.to_dict(),
-                                }
-                            )
+                        _record_abort(abort_exc, idx=idx, mode=mode)
                         raise abort_exc from exc
 
                 if min_interval > 0 and last_call_ts is not None:
@@ -799,36 +797,13 @@ class EvalRunner:
                             self._sleep(wait_s)
 
                 if cancel_event is not None and cancel_event.is_set():
-                    abort_exc = EvaluationAbortedError(
-                        code="USER_CANCELLED",
-                        title="Evaluation Stopped by User",
-                        message=f"Stopped at step {idx}/{total_plan} ({len(results_with_tasks)} task(s) completed before stopping).",
-                        user_action="Click Review & Restart Evaluation when you are ready to run again (any completed tasks remain cached).",
-                        provider=provider_name,
+                    abort_exc = _make_cancel_abort(
+                        idx=idx,
+                        provider_name=provider_name,
                         model_id=model_id,
                         task_id=task.task_id,
-                        retryable=False,
-                        attempts=0,
-                        raw_error="Stopped by user request.",
                     )
-                    self.last_run_summary = {
-                        "total_planned": total_plan,
-                        "completed": len(results_with_tasks),
-                        "skipped": skipped_count,
-                        "live_calls": live_calls,
-                        "aborted": True,
-                        "error": abort_exc.to_dict(),
-                    }
-                    if progress_callback is not None:
-                        progress_callback(
-                            {
-                                "stage": "eval_aborted",
-                                "idx": idx,
-                                "total": total_plan,
-                                "mode": mode,
-                                **abort_exc.to_dict(),
-                            }
-                        )
+                    _record_abort(abort_exc, idx=idx, mode=mode)
                     raise abort_exc
 
                 def _on_retry(attempt_num: int, total_retries: int, wait_s: float, exc: Exception) -> None:
@@ -895,29 +870,7 @@ class EvalRunner:
                         request_payload=request_payload,
                         response_payload=abort_exc.to_dict(),
                     )
-                    self.last_run_summary = {
-                        "total_planned": total_plan,
-                        "completed": len(results_with_tasks),
-                        "skipped": skipped_count,
-                        "live_calls": live_calls,
-                        "aborted": True,
-                        "error": abort_exc.to_dict(),
-                    }
-                    if progress_callback is not None:
-                        progress_callback(
-                            {
-                                "stage": "eval_aborted",
-                                "idx": idx,
-                                "total": total_plan,
-                                "mode": mode,
-                                **abort_exc.to_dict(),
-                            }
-                        )
-                    else:
-                        print(
-                            f"[{idx}/{total_plan}] ABORTED {model_id} ({mode}) {task.task_id} — {abort_exc}",
-                            flush=True,
-                        )
+                    _record_abort(abort_exc, idx=idx, mode=mode, print_line=True)
                     raise
 
                 last_call_ts = time.monotonic()

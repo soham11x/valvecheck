@@ -462,6 +462,16 @@ def test_signal_hops_upward_and_downward_rendered_and_audited(tmp_path):
     with pytest.raises(ValueError, match="without dasharray"):
         ren.verify_svg_agreement(bad_dashed.encode("utf-8"), graph)
 
+    bad_arc_pos = re.sub(
+        r'(<path data-role="signal-hop-arc" d="M)([-\d.]+),',
+        r"\g<1>9999.0,",
+        svg_str,
+        count=1,
+    )
+    assert bad_arc_pos != svg_str
+    with pytest.raises(ValueError, match="Signal hop arc geometry mismatch"):
+        ren.verify_svg_agreement(bad_arc_pos.encode("utf-8"), graph)
+
 
 def test_closely_spaced_crossings_rejected():
     g, *_ = _build_valid_graph("medium", 42, family="parallel_branches")

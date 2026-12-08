@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import mimetypes
-import os
 import shutil
 import threading
 import time
@@ -15,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from valvecheck.paths import resolve_manifest_asset
 from valvecheck.report.metrics import MetricsAggregator
 from valvecheck.schemas import DatasetManifest, EvalResult, PairRole
 
@@ -27,10 +27,6 @@ _DEFAULT_BASE_URLS: dict[str, str | None] = {
     "openai_compatible": None,
     "local": "http://localhost:8080/v1",
 }
-
-
-def _norm_path(raw: str) -> Path:
-    return Path(str(raw).replace("\\", "/"))
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:
@@ -50,7 +46,7 @@ def _safe_rel_url(path: Path, root: Path, prefix: str) -> str | None:
 
 
 class ViewerDataStore:
-    """Loads read-only dataset manifests, diagram metadata, and evaluation results."""
+    """Loads dataset manifests, diagram metadata, and evaluation results for the Web UI."""
 
     def __init__(
         self,
@@ -133,18 +129,10 @@ class ViewerDataStore:
         diagrams_payload: list[dict[str, Any]] = []
         diagram_lookup: dict[str, dict[str, Any]] = {}
         for d in ds.diagrams:
-            d_manifest_path = _norm_path(d.manifest_path)
-            if not d_manifest_path.is_file():
-                d_manifest_path = mp.parent / _norm_path(d.manifest_path)
-            d_graph_path = _norm_path(d.graph_path)
-            if not d_graph_path.is_file():
-                d_graph_path = mp.parent / _norm_path(d.graph_path)
-            d_png_path = _norm_path(d.png_path)
-            if not d_png_path.is_file():
-                d_png_path = mp.parent / _norm_path(d.png_path)
-            d_svg_path = _norm_path(d.svg_path)
-            if not d_svg_path.is_file():
-                d_svg_path = mp.parent / _norm_path(d.svg_path)
+            d_manifest_path = resolve_manifest_asset(d.manifest_path, mp.parent, diagram_id=d.diagram_id)
+            d_graph_path = resolve_manifest_asset(d.graph_path, mp.parent, diagram_id=d.diagram_id)
+            d_png_path = resolve_manifest_asset(d.png_path, mp.parent, diagram_id=d.diagram_id)
+            d_svg_path = resolve_manifest_asset(d.svg_path, mp.parent, diagram_id=d.diagram_id)
 
             dm = _read_json(d_manifest_path) or {}
             gm = _read_json(d_graph_path) or {}
@@ -203,15 +191,11 @@ class ViewerDataStore:
 
         # Serialize tasks with resolved image URLs
         tasks_payload: list[dict[str, Any]] = []
-        tasks_by_id: dict[str, dict[str, Any]] = {}
         for t in ds.tasks:
-            img_p = _norm_path(t.image_path)
-            if not img_p.is_file():
-                img_p = mp.parent / _norm_path(t.image_path)
+            img_p = resolve_manifest_asset(t.image_path, mp.parent, diagram_id=t.diagram_id)
             td = t.model_dump(mode="json")
             td["image_url"] = _safe_rel_url(img_p, self.diagrams_dir, "diagrams")
             tasks_payload.append(td)
-            tasks_by_id[t.task_id] = td
 
         # Serialize eval results
         eval_payload = [r.model_dump(mode="json") for r in eval_results]
@@ -390,11 +374,27 @@ class JobManager:
             "error_info": None,
         }
         with self._lock:
+            self._prune_finished_jobs_locked(max_finished=50)
             self._jobs[job_id] = job
             self._conds[job_id] = threading.Condition(self._lock)
             self._seqs[job_id] = 0
             self._cancel_events[job_id] = threading.Event()
         return job_id
+
+    def _prune_finished_jobs_locked(self, max_finished: int = 50) -> None:
+        finished = [
+            (jid, j["created_at"])
+            for jid, j in self._jobs.items()
+            if j.get("status") != "running"
+        ]
+        if len(finished) <= max_finished:
+            return
+        finished.sort(key=lambda item: item[1])
+        for jid, _ in finished[: len(finished) - max_finished]:
+            self._jobs.pop(jid, None)
+            self._conds.pop(jid, None)
+            self._seqs.pop(jid, None)
+            self._cancel_events.pop(jid, None)
 
     def cancel_job(self, job_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -714,9 +714,10 @@ class JobManager:
             run_results_dir = self.store._results_dir_for_run(run_name)
             eval_jsonl = run_results_dir / "eval_results.jsonl"
             thinking_chars = 0
+            last_reasoning_push = 0.0
 
             def _cb(ev: dict[str, Any]) -> None:
-                nonlocal thinking_chars
+                nonlocal thinking_chars, last_reasoning_push
                 st = ev.get("stage")
                 if st == "plan_ready":
                     self._push_event(
@@ -728,6 +729,7 @@ class JobManager:
                     )
                 elif st == "item_start":
                     thinking_chars = 0
+                    last_reasoning_push = 0.0
                     self._push_event(
                         job_id,
                         f"[{ev['idx']}/{ev['total']}] {ev['model_id']} · {ev['task_id']} ({ev['mode']})...",
@@ -738,7 +740,10 @@ class JobManager:
                     )
                 elif st == "item_reasoning":
                     thinking_chars += len(str(ev.get("chunk", "")))
-                    self._push_event(job_id, "", thinking_chars=thinking_chars)
+                    now_mono = time.monotonic()
+                    if now_mono - last_reasoning_push >= 0.25:
+                        last_reasoning_push = now_mono
+                        self._push_event(job_id, "", thinking_chars=thinking_chars)
                 elif st == "item_done":
                     elapsed_s = float(ev.get("latency_ms", 0)) / 1000.0
                     src = "CACHED" if ev.get("source") == "cached" else f"{elapsed_s:.2f}s"
@@ -936,7 +941,10 @@ def dispatch_post_request(
             return _json_resp({"deleted": run_name}, status=HTTPStatus.OK)
 
         if path == "/api/jobs/generate":
-            seed = int(payload.get("seed", 42))
+            raw_seed = payload.get("seed", 42)
+            if isinstance(raw_seed, bool):
+                raise ValueError("seed must be an integer")
+            seed = int(raw_seed)
             tier = str(payload.get("tier", "easy"))
             job = jobs.start_generate(seed=seed, tier=tier)
             return _json_resp(job, status=HTTPStatus.ACCEPTED)
@@ -963,9 +971,17 @@ def dispatch_post_request(
             include_blind = bool(payload.get("include_blind_baseline", True))
             raw_max = payload.get("max_calls")
             max_calls = int(raw_max) if raw_max not in (None, "") else None
+            if max_calls is not None and max_calls < 0:
+                raise ValueError("max_calls must be >= 0")
             rpm = int(payload.get("rpm", 14))
+            if rpm < 0:
+                raise ValueError("rpm must be >= 0")
             temperature = float(payload.get("temperature", 0.0))
+            if not (0.0 <= temperature <= 2.0):
+                raise ValueError("temperature must be between 0.0 and 2.0")
             max_output_tokens = int(payload.get("max_output_tokens", 32768))
+            if max_output_tokens < 1:
+                raise ValueError("max_output_tokens must be >= 1")
             retry = bool(payload.get("retry", True))
             job = jobs.start_evaluate(
                 run_name=run_name,
@@ -994,8 +1010,28 @@ def _make_handler(
     jobs: JobManager,
 ) -> type[BaseHTTPRequestHandler]:
     class ViewerHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
+
+        def _send_bytes(self, status: int, content_type: str, body: bytes, *, head_only: bool = False) -> None:
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                if not head_only:
+                    self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                return
+
+        def do_HEAD(self) -> None:  # noqa: N802
+            status, content_type, body = dispatch_request(
+                store, self.path, static_dir=static_dir, jobs=jobs
+            )
+            self._send_bytes(status, content_type, body, head_only=True)
 
         def do_GET(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlsplit(self.path)
@@ -1007,34 +1043,26 @@ def _make_handler(
             status, content_type, body = dispatch_request(
                 store, self.path, static_dir=static_dir, jobs=jobs
             )
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            self._send_bytes(status, content_type, body)
 
         def do_POST(self) -> None:  # noqa: N802
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
-                length = 0
+                length = -1
+            if length < 0:
+                body = json.dumps({"error": "Invalid Content-Length"}).encode("utf-8")
+                self._send_bytes(HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", body)
+                return
             if length > 1_048_576:
                 body = json.dumps({"error": "Payload too large"}).encode("utf-8")
-                self.send_response(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                self._send_bytes(
+                    HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "application/json; charset=utf-8", body
+                )
                 return
             raw_body = self.rfile.read(length) if length > 0 else b""
             status, content_type, body = dispatch_post_request(store, jobs, self.path, raw_body)
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            self._send_bytes(status, content_type, body)
 
         def _serve_sse(self, job_id: str) -> None:
             job = jobs.get_job(job_id)
@@ -1048,15 +1076,22 @@ def _make_handler(
                 return
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Connection", "keep-alive")
+            self.send_header("Cache-Control", "no-cache, no-transform")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
             self.end_headers()
+            self.close_connection = True
             last_seq = -1
             try:
                 while True:
-                    snap, last_seq = jobs.wait_for_update(job_id, last_seq, timeout=15.0)
+                    prev_seq = last_seq
+                    snap, last_seq = jobs.wait_for_update(job_id, last_seq, timeout=8.0)
                     if snap is None:
                         break
+                    if last_seq == prev_seq and snap["status"] == "running":
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+                        continue
                     chunk = f"data: {json.dumps(snap)}\n\n".encode("utf-8")
                     self.wfile.write(chunk)
                     self.wfile.flush()

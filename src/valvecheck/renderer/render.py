@@ -3,21 +3,18 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import io
 import json
 import math
+import os
 import platform
 import re
-import shutil
 import tempfile
 import xml.etree.ElementTree as ET
 from collections import Counter
 from importlib import metadata
 from pathlib import Path
 
-from PIL import Image
-
-from valvecheck.generator.motifs import EQUIPMENT, MOTIF_LIBRARY_VERSION
+from valvecheck.generator.motifs import MOTIF_LIBRARY_VERSION
 from valvecheck.renderer.layout import resolve_font
 from valvecheck.renderer.symbols import (
     ARROW_PATH_D,
@@ -38,6 +35,12 @@ from valvecheck.renderer.symbols import (
     hop_arc_command,
     hop_legend_svg,
     hop_underpass_break,
+)
+from valvecheck.schemas import (
+    EQUIPMENT_NODE_TYPES,
+    INSTRUMENT_NODE_TYPES,
+    MANUAL_VALVE_TYPES,
+    STATEFUL_VALVE_TYPES,
 )
 
 GENERATOR_VERSION = "4.0.0"
@@ -130,7 +133,7 @@ def symbol(x, y, kind, state, variant, orientation="E"):
     )
 
 
-def legend(y, width, variant, legend_spec):
+def legend(y, variant, legend_spec):
     panel_w = legend_spec["panel_w"]
     panel_h = legend_spec["panel_h"]
     lsize = legend_spec["lsize"]
@@ -288,7 +291,7 @@ def verify_svg_agreement(svg_bytes, graph):
             if len(label_els) != 1 or (label_els[0].text or "") != n["tag"]:
                 raise ValueError(f"Displayed label text mismatch on {nid}")
 
-        if n["type"] in ("gate", "ball", "control", "relief"):
+        if n["type"] in STATEFUL_VALVE_TYPES:
             paths = [p for p in el.iter() if _strip_ns(p.tag) == "path"]
             if not paths:
                 raise ValueError(f"Valve {nid} missing bowtie path")
@@ -377,8 +380,22 @@ def verify_svg_agreement(svg_bytes, graph):
 
         expected = ET.fromstring(line_art(e, graph["jumps"]))
         expected_path = next(p for p in expected if p.attrib.get("data-role") == "edge-path")
+        expected_sig_arcs = [p for p in expected if p.attrib.get("data-role") == "signal-hop-arc"]
         if d_str != expected_path.attrib["d"] or ep.attrib.get("fill") != "none" or "transform" in ep.attrib:
             raise ValueError(f"Edge {eid} full path geometry mismatch")
+        if is_sig:
+            if len(sig_arcs) != len(expected_sig_arcs):
+                raise ValueError(
+                    f"Signal edge {eid} rendered {len(sig_arcs)} continuous signal-hop-arcs, expected {len(expected_sig_arcs)}"
+                )
+            for sa, exp_sa in zip(sig_arcs, expected_sig_arcs):
+                if (
+                    sa.attrib.get("d") != exp_sa.attrib.get("d")
+                    or sa.attrib.get("fill") != "none"
+                    or float(sa.attrib.get("stroke-width", "0")) != STROKE_SIGNAL
+                    or "transform" in sa.attrib
+                ):
+                    raise ValueError(f"Signal hop arc geometry mismatch on {eid}")
 
         arrows = [p for p in el.iter() if p.attrib.get("data-role") == "arrow"]
         if len(arrows) != 1:
@@ -424,7 +441,7 @@ def _valve_breakdown(graph):
     closed_manual = 0
     by_role = {}
     for n in graph["nodes"]:
-        if n["type"] in ("gate", "ball"):
+        if n["type"] in MANUAL_VALVE_TYPES:
             st = n.get("state", "open")
             if st == "open":
                 open_manual += 1
@@ -490,7 +507,7 @@ def assemble_svg_and_rasterize(
                 )
             )
         parts.append("</g>")
-    parts.extend([legend(g["legend_y"], w, variant, g["legend_spec"]), "</svg>"])
+    parts.extend([legend(g["legend_y"], variant, g["legend_spec"]), "</svg>"])
     svg = "".join(parts).encode()
 
     verify_svg_agreement(svg, g)
@@ -592,13 +609,11 @@ def publish(
         if n["type"] == "junction"
         and sum(1 for e in g["edges"] if e["type"] == "PROCESS_PIPE" and e["target"] == n["id"]) > 1
     )
-    instruments = [
-        n for n in g["nodes"] if n["type"] in ("level", "flow", "temperature", "pressure", "controller")
-    ]
+    instruments = [n for n in g["nodes"] if n["type"] in INSTRUMENT_NODE_TYPES]
     controllers = [n for n in instruments if n["type"] == "controller"]
 
     achieved_knobs = dict(
-        equipment_count=sum(n["type"] in EQUIPMENT for n in g["nodes"]),
+        equipment_count=sum(n["type"] in EQUIPMENT_NODE_TYPES for n in g["nodes"]),
         total_node_count=len(g["nodes"]),
         motif_count=len(instances),
         crossing_count=len(g["jumps"]),
@@ -694,6 +709,6 @@ def publish(
         for rel_path in files:
             dest_final = bundle_dir / rel_path
             dest_final.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(tmp_path / rel_path), str(dest_final))
+            os.replace(tmp_path / rel_path, dest_final)
 
     return manifest

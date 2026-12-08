@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from valvecheck.generator.compose import BUILDERS, FAMILIES_BY_TIER, TIER_BUDGETS, compose
 from valvecheck.generator.motifs import EQUIPMENT
-from valvecheck.generator.task_builder import TaskBuilder
+from valvecheck.generator.task_builder import TaskBuilder, primary_source_and_sink
 from valvecheck.renderer.layout import LayoutValidationError, layout
 from valvecheck.schemas import (
     DatasetManifest,
@@ -57,17 +57,7 @@ def dataset_run_dir(output_dir: Path, tier_label: str, seed: int) -> Path:
 
 def bundle_paths(diagrams_dir: Path, diagram_id: str) -> dict[str, Path]:
     """Return canonical paths for a per-diagram bundle folder."""
-    bundle_dir = Path(diagrams_dir) / diagram_id
-    artifacts_dir = bundle_dir / BUNDLE_ARTIFACTS_SUBDIR
-    return {
-        "bundle_dir": bundle_dir,
-        "artifacts_dir": artifacts_dir,
-        "manifest_path": bundle_dir / f"{diagram_id}.manifest.json",
-        "png_path": bundle_dir / f"{diagram_id}.png",
-        "svg_path": artifacts_dir / f"{diagram_id}.svg",
-        "graph_path": artifacts_dir / f"{diagram_id}.graph.json",
-        "dexpi_path": artifacts_dir / f"{diagram_id}.dexpi.json",
-    }
+    return role_bundle_paths(Path(diagrams_dir) / diagram_id, diagram_id)
 
 
 def role_bundle_paths(role_dir: Path, diagram_id: str) -> dict[str, Path]:
@@ -216,7 +206,11 @@ def _update_dexpi_valve_state_snapshot(
     mutated_graph: dict[str, Any],
     base_graph: dict[str, Any],
 ) -> bytes:
-    """Update the changed valve's state Note in the serialized DEXPI JSON so .dexpi.json stays consistent."""
+    """Update the changed valve's state Note in the DEXPI model and re-validate via pyDEXPI."""
+    from pydexpi.loaders.json_serializer import JsonSerializer
+
+    from valvecheck.dexpi.semantic import validated_snapshot
+
     base_states = {n["id"]: n.get("state") for n in base_graph["nodes"] if "state" in n}
     changed = {
         n["id"]: n["state"]
@@ -226,23 +220,33 @@ def _update_dexpi_valve_state_snapshot(
     if not changed:
         return base_snapshot
 
-    doc = json.loads(base_snapshot.decode("utf-8"))
-    notes = doc.get("conceptualModel", {}).get("notes", [])
+    codec = JsonSerializer(indent=2)
+    model = codec.load_from_bytes(base_snapshot)
+    if model is None or codec.get_loading_errors():
+        raise ValueError(f"pyDEXPI reload failed during counterfactual edit: {codec.get_loading_errors()}")
+
     target_note_ids = {f"{nid}-state": new_state for nid, new_state in changed.items()}
-    for note in notes:
-        nid = note.get("id")
-        if nid in target_note_ids:
-            strings = note.get("noteText", {}).get("singleLanguageStrings", [])
+    updated_ids: set[str] = set()
+    for note in model.conceptualModel.notes:
+        if note.id in target_note_ids:
+            strings = note.noteText.singleLanguageStrings if note.noteText else []
             if strings:
-                strings[0]["value"] = target_note_ids[nid]
-    return (json.dumps(doc, indent=2) + "\n").encode("utf-8")
+                strings[0].value = target_note_ids[note.id]
+                updated_ids.add(note.id)
+
+    missing = set(target_note_ids) - updated_ids
+    if missing:
+        raise ValueError(f"Failed to update DEXPI valve state note(s): {sorted(missing)}")
+
+    _, updated_snapshot, _ = validated_snapshot(model)
+    return updated_snapshot
 
 
 def generate_dataset(
     tiers: list[str] | str,
     seed: int,
     diagrams_per_tier: int = 1,
-    output_dir: Path = Path("outputs/dataset"),
+    output_dir: Path = DEFAULT_DIAGRAMS_DIR,
     family: str | None = None,
     task_types: list[str] | None = None,
     edit_types: list[str] | None = None,
@@ -321,11 +325,11 @@ def generate_dataset(
                     tier=tier_enum,
                     seed=diagram_seed,
                     family=manifest["accepted_family"],
-                    manifest_path=str(manifest_path),
-                    graph_path=str(graph_path),
-                    dexpi_path=str(dexpi_path),
-                    svg_path=str(svg_path),
-                    png_path=str(png_path),
+                    manifest_path=manifest_path.as_posix(),
+                    graph_path=graph_path.as_posix(),
+                    dexpi_path=dexpi_path.as_posix(),
+                    svg_path=svg_path.as_posix(),
+                    png_path=png_path.as_posix(),
                 )
             )
 
@@ -350,11 +354,7 @@ def generate_dataset(
                     continue
 
             # Generate counterfactual minimal-edit pairs
-            nodes_by_id = {n["id"]: n for n in graph_data["nodes"]}
-            src_tag = nodes_by_id[graph_data["sources"][0]]["tag"]
-            sink_nodes = [nodes_by_id[sid] for sid in graph_data["sinks"] if sid in nodes_by_id]
-            non_vent_sinks = [n for n in sink_nodes if n["type"] != "vent"]
-            dst_tag = non_vent_sinks[0]["tag"] if non_vent_sinks else sink_nodes[0]["tag"]
+            src_tag, dst_tag = primary_source_and_sink(graph_data)
             base_snapshot = dexpi_path.read_bytes()
 
             for et in resolved_edit_types:
@@ -408,11 +408,11 @@ def generate_dataset(
                         tier=tier_enum,
                         seed=diagram_seed,
                         family=edit_manifest["accepted_family"],
-                        manifest_path=str(edit_manifest_path),
-                        graph_path=str(edit_graph_path),
-                        dexpi_path=str(edit_dexpi_path),
-                        svg_path=str(edit_svg_path),
-                        png_path=str(edit_png_path),
+                        manifest_path=edit_manifest_path.as_posix(),
+                        graph_path=edit_graph_path.as_posix(),
+                        dexpi_path=edit_dexpi_path.as_posix(),
+                        svg_path=edit_svg_path.as_posix(),
+                        png_path=edit_png_path.as_posix(),
                     )
                 )
 

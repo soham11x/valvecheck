@@ -19,6 +19,19 @@ from valvecheck.solver.flow_engine import FlowEngine, _as_dict
 from valvecheck.solver.signal_engine import SignalEngine
 
 
+def primary_source_and_sink(graph_data: dict[str, Any]) -> tuple[str, str]:
+    """Return (primary_source_tag, primary_sink_tag), preferring non-vent sinks."""
+    nodes_by_id = {n["id"]: n for n in graph_data["nodes"]}
+    source_nodes = [nodes_by_id[sid] for sid in graph_data.get("sources", []) if sid in nodes_by_id]
+    if not source_nodes:
+        raise ValueError("Graph declares no valid source nodes")
+    sink_nodes = [nodes_by_id[sid] for sid in graph_data.get("sinks", []) if sid in nodes_by_id]
+    if not sink_nodes:
+        raise ValueError("Graph declares no valid sink nodes")
+    non_vent_sinks = [n for n in sink_nodes if n["type"] != "vent"]
+    return source_nodes[0]["tag"], (non_vent_sinks[0]["tag"] if non_vent_sinks else sink_nodes[0]["tag"])
+
+
 class TaskBuilder:
     def __init__(
         self,
@@ -50,12 +63,9 @@ class TaskBuilder:
     ) -> TaskRecord:
         data = _as_dict(graph)
         nodes_by_id = {n["id"]: n for n in data["nodes"]}
-
-        src = source_tag or nodes_by_id[data["sources"][0]]["tag"]
-        # Prefer a non-vent sink (receiving tank) as default target
-        sink_nodes = [nodes_by_id[sid] for sid in data["sinks"] if sid in nodes_by_id]
-        non_vent_sinks = [n for n in sink_nodes if n["type"] != "vent"]
-        dst = target_tag or (non_vent_sinks[0]["tag"] if non_vent_sinks else sink_nodes[0]["tag"])
+        default_src, default_dst = primary_source_and_sink(data)
+        src = source_tag or default_src
+        dst = target_tag or default_dst
 
         if task_type == TaskType.FLOW_REACHABILITY:
             reachable = self.flow_engine.is_reachable(data, src, dst)
@@ -147,7 +157,9 @@ class TaskBuilder:
                 seq = path[:4] if (seed % 2 == 0) else list(reversed(path[:4]))
             else:
                 # Fallback: pick any directed process edge and test it
-                proc_edge = next(e for e in data["edges"] if e["type"] == "PROCESS_PIPE")
+                proc_edge = next((e for e in data["edges"] if e["type"] == "PROCESS_PIPE"), None)
+                if proc_edge is None:
+                    raise ValueError(f"No PROCESS_PIPE edge available for DIRECTED_PATH_AUDIT on {diagram_id}")
                 seq = [nodes_by_id[proc_edge["source"]]["tag"], nodes_by_id[proc_edge["target"]]["tag"]]
             valid = self.flow_engine.audit_directed_path(data, seq)
             question = (
@@ -172,10 +184,10 @@ class TaskBuilder:
             edit_type=edit_type,
             difficulty_tier=difficulty_tier,
             task_type=task_type,
-            image_path=str(png_path),
-            svg_path=str(svg_path),
-            graph_path=str(graph_path),
-            manifest_path=str(manifest_path),
+            image_path=Path(png_path).as_posix(),
+            svg_path=Path(svg_path).as_posix(),
+            graph_path=Path(graph_path).as_posix(),
+            manifest_path=Path(manifest_path).as_posix(),
             question=question,
             expected_schema=expected_schema,
             ground_truth=ground_truth,

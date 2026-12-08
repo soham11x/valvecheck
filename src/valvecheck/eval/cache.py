@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -15,7 +17,11 @@ class ResponseCache:
     def __init__(self, db_path: Path) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
+            try:
+                conn.execute("PRAGMA journal_mode=WAL")
+            except sqlite3.OperationalError:
+                pass
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS cache (
@@ -48,7 +54,15 @@ class ResponseCache:
             }
             if "thinking_tokens" not in cols:
                 conn.execute("ALTER TABLE request_logs ADD COLUMN thinking_tokens TEXT")
-            conn.commit()
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(self.db_path, timeout=30.0)
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def make_key(
         self,
@@ -76,7 +90,7 @@ class ResponseCache:
         return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
     def get(self, cache_key: str) -> dict[str, Any] | None:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             row = conn.execute(
                 "SELECT payload_json FROM cache WHERE cache_key = ?",
                 (cache_key,),
@@ -85,11 +99,29 @@ class ResponseCache:
             return None
         return json.loads(row[0])
 
+    def get_existing_keys(self, cache_keys: Sequence[str]) -> set[str]:
+        """Return the subset of cache_keys currently present in the cache."""
+        unique = list(dict.fromkeys(cache_keys))
+        if not unique:
+            return set()
+        found: set[str] = set()
+        chunk_size = 500
+        with self._connect() as conn:
+            for start in range(0, len(unique), chunk_size):
+                chunk = unique[start : start + chunk_size]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT cache_key FROM cache WHERE cache_key IN ({placeholders})",
+                    chunk,
+                ).fetchall()
+                found.update(r[0] for r in rows)
+        return found
+
     def set(self, cache_key: str, payload: dict[str, Any]) -> None:
         now = datetime.now(timezone.utc).isoformat()
         clean_payload = {k: v for k, v in payload.items() if k != "reasoning"}
         encoded = json.dumps(clean_payload, sort_keys=True)
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO cache (cache_key, payload_json, created_at)
@@ -97,7 +129,6 @@ class ResponseCache:
                 """,
                 (cache_key, encoded, now),
             )
-            conn.commit()
 
     def log_request(
         self,
@@ -122,7 +153,7 @@ class ResponseCache:
         clean_response = {k: v for k, v in response_payload.items() if k != "reasoning"}
         req_encoded = json.dumps(request_payload, sort_keys=True)
         resp_encoded = json.dumps(clean_response, sort_keys=True)
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute(
                 """
                 INSERT INTO request_logs (
@@ -152,7 +183,6 @@ class ResponseCache:
                     separated_thinking,
                 ),
             )
-            conn.commit()
 
     def get_request_logs(self, limit: int | None = None) -> list[dict[str, Any]]:
         """Read timestamped request/response log entries (oldest first)."""
@@ -165,7 +195,7 @@ class ResponseCache:
         if limit is not None:
             query += " LIMIT ?"
             params = (limit,)
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             rows = conn.execute(query, params).fetchall()
         return [
             {

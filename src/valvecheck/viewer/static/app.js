@@ -68,7 +68,7 @@
     selectedOverviewModel: null,
     models: [],
     sessionKeys: {},
-    activeStream: null,
+    streams: { run: null, eval: null },
     activeEvalJobId: null,
     runStatusBusy: false,
     evalRunning: false,
@@ -371,7 +371,7 @@
 
   // --- Custom Reload Warning Dialog (only shown while a job is running) ---
   function isProcessOngoing() {
-    return Boolean(state.evalRunning || state.runStatusBusy || state.activeStream);
+    return Boolean(state.evalRunning || state.runStatusBusy || state.streams.run || state.streams.eval);
   }
 
   function openReloadWarning() {
@@ -579,8 +579,14 @@
 
   // --- Dataset Loading ---
   async function loadRuns(preferRun = null) {
-    const res = await fetch('/api/runs');
-    const data = await res.json();
+    let data;
+    try {
+      const res = await fetch('/api/runs', { cache: 'no-store' });
+      if (!res.ok) return;
+      data = await res.json();
+    } catch {
+      return;
+    }
     state.runs = data.runs || [];
 
     const sel = $('run-select');
@@ -611,9 +617,13 @@
   async function loadRunData(runName) {
     if (!runName) return;
     state.activeRunName = runName;
-    const res = await fetch(`/api/run/${encodeURIComponent(runName)}`);
-    if (!res.ok) return;
-    state.runData = await res.json();
+    try {
+      const res = await fetch(`/api/run/${encodeURIComponent(runName)}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      state.runData = await res.json();
+    } catch {
+      return;
+    }
     state.selectedOverviewModel = null;
     renderAll();
   }
@@ -1085,50 +1095,140 @@
       .join('');
   }
 
-  // --- SSE Job Watcher ---
-  function watchJob(jobId, onUpdate, onDone) {
-    if (state.activeStream) {
-      state.activeStream.close();
-      state.activeStream = null;
+  function makeJobNotFoundError(jobId) {
+    return {
+      status: 'failed',
+      error: 'Job not found on server.',
+      error_info: {
+        code: 'JOB_NOT_FOUND',
+        http_status: 404,
+        title: 'Job Session Not Found',
+        message: 'The server no longer has this running job in memory (the container may have restarted or routed to another instance).',
+        user_action: 'Restart the operation (if hosted on Fly.io with multiple machines, scale to 1 machine with "fly scale count 1").',
+        raw_error: `GET /api/jobs/${jobId} returned 404`,
+      },
+    };
+  }
+
+  // --- SSE Job Watcher (with automatic polling fallback on proxy/stream drops) ---
+  function watchJob(jobId, onUpdate, onDone, slot = 'run') {
+    if (state.streams[slot]) {
+      state.streams[slot].close();
+      state.streams[slot] = null;
     }
-    const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/stream`);
-    state.activeStream = es;
+
+    let closed = false;
+    let pollTimer = null;
+    let es = null;
+
+    const handle = {
+      close() {
+        closed = true;
+        if (pollTimer) {
+          clearTimeout(pollTimer);
+          pollTimer = null;
+        }
+        if (es) {
+          es.close();
+          es = null;
+        }
+      },
+    };
+    state.streams[slot] = handle;
+
+    const finish = (job) => {
+      if (closed) return;
+      handle.close();
+      if (state.streams[slot] === handle) state.streams[slot] = null;
+      onDone(job);
+    };
+
+    const startPolling = (initialErrCount = 0) => {
+      let failures = initialErrCount;
+      const pollOnce = async () => {
+        if (closed) return;
+        try {
+          const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { cache: 'no-store' });
+          if (res.ok) {
+            failures = 0;
+            const job = await res.json();
+            if (closed) return;
+            onUpdate(job);
+            if (job.status !== 'running') {
+              finish(job);
+              return;
+            }
+          } else if (res.status === 404) {
+            finish(makeJobNotFoundError(jobId));
+            return;
+          } else {
+            failures += 1;
+          }
+        } catch {
+          failures += 1;
+        }
+
+        if (failures >= 6) {
+          finish({
+            status: 'failed',
+            error: 'Lost connection to the ValveCheck server while tracking job progress.',
+            error_info: {
+              code: 'STREAM_DISCONNECTED',
+              title: 'Connection Interrupted',
+              message: 'Lost connection to the ValveCheck server while tracking progress.',
+              user_action: 'Make sure the ValveCheck server is running, then restart the operation.',
+              raw_error: 'SSE stream closed and polling failed 6 consecutive times.',
+            },
+          });
+          return;
+        }
+        pollTimer = setTimeout(pollOnce, 900);
+      };
+      pollTimer = setTimeout(pollOnce, 300);
+    };
+
+    es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/stream`);
     es.onmessage = (evt) => {
-      const job = JSON.parse(evt.data);
+      if (closed) return;
+      let job;
+      try {
+        job = JSON.parse(evt.data);
+      } catch {
+        return;
+      }
       onUpdate(job);
       if (job.status !== 'running') {
-        es.close();
-        state.activeStream = null;
-        onDone(job);
+        finish(job);
       }
     };
     es.onerror = async () => {
-      es.close();
-      state.activeStream = null;
+      if (closed) return;
+      if (es) {
+        es.close();
+        es = null;
+      }
+      // If the proxy dropped the SSE stream while the job is still running, seamlessly fall back to polling.
       try {
-        const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+        const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { cache: 'no-store' });
         if (res.ok) {
           const job = await res.json();
+          if (closed) return;
           onUpdate(job);
           if (job.status !== 'running') {
-            onDone(job);
+            finish(job);
             return;
           }
+          startPolling(0);
+          return;
+        }
+        if (res.status === 404) {
+          finish(makeJobNotFoundError(jobId));
+          return;
         }
       } catch {
-        // Fall through to connection error
+        // Transient network hiccup — still retry via polling before failing
       }
-      onDone({
-        status: 'failed',
-        error: 'Lost connection to the ValveCheck server while streaming job updates.',
-        error_info: {
-          code: 'STREAM_DISCONNECTED',
-          title: 'Connection Interrupted',
-          message: 'Lost connection to the ValveCheck server while streaming progress.',
-          user_action: 'Make sure the ValveCheck server is running, then restart the evaluation.',
-          raw_error: 'SSE EventSource connection closed unexpectedly.',
-        },
-      });
+      startPolling(1);
     };
   }
 
@@ -1142,21 +1242,27 @@
     $('open-generate-btn').disabled = true;
     showRunStatus('Starting generation...', 'Running', 10, true);
 
-    const res = await fetch('/api/jobs/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ seed, tier }),
-    });
-    const job = await res.json();
+    let res;
+    let job;
+    try {
+      res = await fetch('/api/jobs/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seed, tier }),
+      });
+      job = await res.json();
+    } catch (err) {
+      showRunStatus(err?.message || 'Could not reach ValveCheck server', 'Error', 0, false);
+      $('gen-submit-btn').disabled = false;
+      $('open-generate-btn').disabled = false;
+      return;
+    }
     if (!res.ok) {
       showRunStatus(job.error || 'Failed to start generation', 'Error', 0, false);
       $('gen-submit-btn').disabled = false;
       $('open-generate-btn').disabled = false;
       return;
     }
-
-    state.activeEvalJobId = job.job_id;
-    $('stop-eval-btn').classList.remove('hidden');
 
     watchJob(
       job.job_id,
@@ -1181,7 +1287,8 @@
         } else {
           showRunStatus(j.error || 'Generation failed', 'Failed', 100, false);
         }
-      }
+      },
+      'run'
     );
   }
 
@@ -1190,20 +1297,25 @@
     $('validate-btn').disabled = true;
     showRunStatus(`Validating ${state.activeRunName}...`, 'Auditing', 20, true);
 
-    const res = await fetch('/api/jobs/validate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ run_name: state.activeRunName }),
-    });
-    const job = await res.json();
+    let res;
+    let job;
+    try {
+      res = await fetch('/api/jobs/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ run_name: state.activeRunName }),
+      });
+      job = await res.json();
+    } catch (err) {
+      showRunStatus(err?.message || 'Could not reach ValveCheck server', 'Error', 0, false);
+      $('validate-btn').disabled = false;
+      return;
+    }
     if (!res.ok) {
       showRunStatus(job.error || 'Validation failed', 'Error', 0, false);
       $('validate-btn').disabled = false;
       return;
     }
-
-    state.activeEvalJobId = job.job_id;
-    $('stop-eval-btn').classList.remove('hidden');
 
     watchJob(
       job.job_id,
@@ -1228,7 +1340,8 @@
         } else {
           showRunStatus(j.error || 'Validation error', 'Failed', 100, false);
         }
-      }
+      },
+      'run'
     );
   }
 
@@ -1408,7 +1521,8 @@
           showEvalError(j.error_info, j.error);
           renderModelsList();
         }
-      }
+      },
+      'eval'
     );
   }
 

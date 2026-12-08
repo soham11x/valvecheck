@@ -24,6 +24,7 @@ from valvecheck.renderer.symbols import (
     STROKE_SIGNAL,
     SYMBOL_SPECS,
 )
+from valvecheck.schemas import INSTRUMENT_NODE_TYPES
 
 HEADER_HEIGHT = 56
 MARGIN_X = 56
@@ -291,7 +292,7 @@ def _place_label(node, all_node_bboxes, used_label_bboxes, font_size, occupied_p
         elif side == "N":
             port_stubs.append([px - 8.0, py - 22.0, 16.0, 22.0])
 
-    if node["type"] in ("flow", "controller", "level", "temperature", "pressure"):
+    if node["type"] in INSTRUMENT_NODE_TYPES:
         order = ["N", "S", "E", "W"]
     else:
         order = ["S", "N", "E", "W"]
@@ -654,7 +655,6 @@ def layout(
         return (1 if e["type"] == "SIGNAL_LINE" else 0, 0 if aligned else 1, e["id"])
 
     existing_segments = []
-    process = nx.DiGraph()
 
     for edge in sorted(edges, key=_edge_priority):
         r = routes[edge["id"]]
@@ -699,7 +699,6 @@ def layout(
                 f"{b['id']}-port-{end}",
             ):
                 raise LayoutValidationError(f"Layout port differs from DEXPI on {edge['id']}")
-            process.add_edge(a["id"], b["id"])
             if a["type"] == "check":
                 if start not in ORIENTATION_ANGLES:
                     raise LayoutValidationError(f"Unsupported check orientation {start} on {a['id']}")
@@ -774,7 +773,7 @@ def audit(g, nodes_by_id=None, long_side_px: int | None = None):
         )
 
     for n in nodes_by_id.values():
-        if n["type"] not in ("level", "flow", "temperature", "pressure", "controller"):
+        if n["type"] not in INSTRUMENT_NODE_TYPES:
             if n["id"] not in process:
                 raise LayoutValidationError(f"Process node {n['id']} is disconnected from process network")
 
@@ -805,7 +804,7 @@ def audit(g, nodes_by_id=None, long_side_px: int | None = None):
                 raise LayoutValidationError(f"Relief valve {nid} has no discharge outlet")
             if not (succ <= declared_sinks) or not all(nodes_by_id[s]["type"] in ("vent", "tank") for s in succ):
                 raise LayoutValidationError(f"Relief valve {nid} must discharge to a declared vent/tank sink")
-        if n["type"] in ("level", "flow", "temperature", "pressure", "controller"):
+        if n["type"] in INSTRUMENT_NODE_TYPES:
             has_sig = any(e["type"] == "SIGNAL_LINE" and nid in (e["source"], e["target"]) for e in g["edges"])
             if not has_sig:
                 raise LayoutValidationError(f"Instrument {nid} is not connected to any signal line")

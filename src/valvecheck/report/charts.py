@@ -14,7 +14,7 @@ def _get_plt() -> Any:
 
 
 class ChartBuilder:
-    """Generates the four diagnostic PNG charts under outputs/report/charts/."""
+    """Generates the four diagnostic PNG charts under each results run's charts/ directory."""
 
     def render_all(self, summary: dict[str, Any], output_dir: Path) -> list[Path]:
         output_dir = Path(output_dir)

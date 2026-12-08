@@ -52,3 +52,34 @@ def test_valve_state_flip_changes_reachability_and_preserves_pixel_locality(tmp_
     auditor = SVGAuditor()
     issues = auditor.audit_counterfactual_locality(base_png, edit_png, stem, allowed_region=allowed)
     assert issues == []
+
+
+def test_counterfactual_dexpi_snapshot_reflects_flipped_valve_state(tmp_path: Path) -> None:
+    from pydexpi.loaders.json_serializer import JsonSerializer
+    from valvecheck.dexpi.semantic import project
+    from valvecheck.generator import generate_dataset
+
+    ds_manifest = generate_dataset(
+        tiers=["easy"],
+        seed=42,
+        diagrams_per_tier=1,
+        output_dir=tmp_path,
+        edit_types=[EditType.VALVE_STATE_FLIP.value],
+    )
+    base_ref = next(d for d in ds_manifest.diagrams if "__cf_" not in d.diagram_id)
+    edit_ref = next(d for d in ds_manifest.diagrams if "__cf_" in d.diagram_id)
+
+    codec = JsonSerializer()
+    base_model = codec.load_from_bytes(Path(base_ref.dexpi_path).read_bytes())
+    edit_model = codec.load_from_bytes(Path(edit_ref.dexpi_path).read_bytes())
+    base_nodes, _ = project(base_model)
+    edit_nodes, _ = project(edit_model)
+
+    changed_states = {
+        nid: (base_nodes[nid].get("state"), edit_nodes[nid].get("state"))
+        for nid in base_nodes
+        if base_nodes[nid].get("state") != edit_nodes[nid].get("state")
+    }
+    assert len(changed_states) == 1
+    old_st, new_st = next(iter(changed_states.values()))
+    assert {old_st, new_st} == {"open", "closed"}

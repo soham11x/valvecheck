@@ -40,7 +40,7 @@ evaluation:
     - enabled: false
       provider: openai
       model_id: gpt-4o
-      base_url: null
+      base_url: https://api.openai.com/v1
       api_key_env: OPENAI_API_KEY
     - enabled: false
       provider: local

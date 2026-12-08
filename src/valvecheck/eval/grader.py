@@ -182,7 +182,8 @@ class DeterministicGrader:
             return ErrorCategory.SIGNAL_FLUID_CONFUSION
         if task.task_type in _SET_KEY_BY_TASK and result.parsed_json is not None:
             key = _SET_KEY_BY_TASK[task.task_type]
-            pred_set = _normalize_tag_set(result.parsed_json.get(key, []))
+            norm_pred = self.normalize_prediction(task, result.parsed_json) or {}
+            pred_set = _normalize_tag_set(norm_pred.get(key, []))
             signal_tags = _normalize_tag_set(
                 task.solver_evidence.get("signal_connected_tags", [])
             )

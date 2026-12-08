@@ -9,6 +9,7 @@ from pydexpi.validation.default_validator import validate
 
 from valvecheck.generator.motifs import DEXPI_TYPES, EQUIPMENT
 from valvecheck.generator.tagger import TagAllocator
+from valvecheck.schemas import STATEFUL_VALVE_TYPES as STATEFUL_VALVES
 
 SEMANTIC_MAPPING_VERSION = "4.0.0"
 
@@ -25,7 +26,6 @@ INSTRUMENTS = {
 }
 STATE_NOTE = "ValveCheck displayed valve state"
 BOUNDARY_NOTE = "ValveCheck boundary role"
-STATEFUL_VALVES = {"gate", "ball", "control", "relief"}
 
 
 def english(value: str):
@@ -35,7 +35,7 @@ def english(value: str):
 
 
 def make_item(plant, tag, kind, state, boundary=None):
-    prefix, number = tag.split("-")
+    prefix, number = tag.rsplit("-", 1)
     if prefix in INSTRUMENTS:
         item = d.ProcessInstrumentationFunction(
             id=tag,

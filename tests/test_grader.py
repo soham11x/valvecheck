@@ -738,3 +738,58 @@ def test_cli_evaluate_shows_time_elapsed_in_seconds(tmp_path: Path, monkeypatch:
     assert (res_dir / "diagnostic_report.md").is_file()
     assert (res_dir / "failure_gallery.md").is_file()
     assert (res_dir / "task_gallery.md").is_file()
+
+
+def test_eval_runner_skipped_count_relocated_dataset_and_auth_error(tmp_path: Path) -> None:
+    import shutil
+
+    # 1. GeminiProvider missing api_key error must classify as non-retryable AUTH_ERROR
+    err_info = classify_provider_error(
+        EnvironmentError("GeminiProvider requires api_key or api_key_env in config"),
+        provider="gemini",
+        model_id="gemini-2.5-flash",
+    )
+    assert err_info["code"] == "AUTH_ERROR"
+    assert err_info["retryable"] is False
+
+    # 2. Generate dataset, rewrite paths to stale Windows paths, move folder, and verify EvalRunner + skipped count
+    orig_root = tmp_path / "orig"
+    ds_manifest = generate_dataset(
+        tiers=["easy"],
+        seed=42,
+        diagrams_per_tier=1,
+        output_dir=orig_root,
+        task_types=[TaskType.FLOW_REACHABILITY.value],
+        edit_types=[EditType.VALVE_STATE_FLIP.value],
+    )
+    moved_dir = tmp_path / "relocated" / "pid_easy_42"
+    moved_dir.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(orig_root / "pid_easy_42"), str(moved_dir))
+
+    manifest_path = moved_dir / "manifest.json"
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for t in raw["tasks"]:
+        t["image_path"] = "stale_cwd\\diagrams\\pid_easy_42\\" + (
+            "edit\\" if "__cf_" in t["diagram_id"] else "base\\"
+        ) + f"{t['diagram_id']}.png"
+    manifest_path.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+
+    cache = ResponseCache(tmp_path / "reloc_cache.sqlite")
+    stub = _StubProvider("stub-model")
+    runner = EvalRunner(
+        cache=cache,
+        rpm=0,
+        provider_factory=lambda _p, _m: stub,
+        sleep_fn=lambda _s: None,
+    )
+    res = runner.run(
+        manifest_path=manifest_path,
+        output_jsonl=tmp_path / "reloc_eval.jsonl",
+        models=[{"provider": "gemini", "model_id": "stub-model"}],
+        include_blind_baseline=False,
+        max_calls=1,
+    )
+    assert len(res) == 1
+    assert runner.last_run_summary["completed"] == 1
+    assert runner.last_run_summary["skipped"] == ds_manifest.total_tasks - 1
+    assert len(cache.get_existing_keys(["missing_key"])) == 0

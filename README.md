@@ -68,10 +68,10 @@ valvecheck evaluate --dataset outputs/diagrams
 valvecheck evaluate --dataset outputs/diagrams --rpm 14 --max-calls 14 --retry false
 ```
 
-### Launch the Demo Web UI Viewer
+### Launch the Web UI
 
 ```bash
-# Serve read-only local Web UI for outputs/diagrams and outputs/results
+# Serve the local Web UI (Generate, Validate, Evaluate, and Results viewer)
 valvecheck viewer --port 8765
 ```
 
@@ -138,7 +138,10 @@ Dataset manifests index all diagram bundles and graph-derived tasks across the f
 
 ```bash
 docker build -t valvecheck .
-docker run --rm valvecheck --help
-# Or via Docker Compose (mounts ./outputs and ./configs, loads .env)
-docker compose run --rm valvecheck --help
+# Launch the Web UI on http://localhost:7860
+docker run --rm -p 7860:7860 valvecheck
+# Or invoke any CLI command inside the container
+docker run --rm valvecheck valvecheck --help
+# Or via Docker Compose (mounts ./outputs and ./configs, loads .env, exposes port 7860)
+docker compose up
 ```

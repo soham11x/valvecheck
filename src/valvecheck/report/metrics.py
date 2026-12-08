@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from valvecheck.paths import resolve_manifest_asset
 from valvecheck.schemas import (
     DatasetManifest,
     DifficultyTier,
@@ -45,10 +46,7 @@ class MetricsAggregator:
                     (pair_map[PairRole.BASE], pair_map[PairRole.EDIT])
                 )
 
-        out: dict[str, dict[str, Any]] = {}
-        overall_by_model: dict[str, list[tuple[EvalResult, EvalResult]]] = defaultdict(list)
-        for (model_id, edit_type), pairs in sorted(by_model_edit.items()):
-            overall_by_model[model_id].extend(pairs)
+        def _score_pairs(pairs: list[tuple[EvalResult, EvalResult]]) -> dict[str, float]:
             n = len(pairs)
             flips = sum(
                 1 for b, e in pairs if b.primary_score >= 1.0 and e.primary_score >= 1.0
@@ -58,27 +56,20 @@ class MetricsAggregator:
                 for b, e in pairs
                 if b.parse_success and e.parse_success and b.parsed_json == e.parsed_json
             )
-            out.setdefault(model_id, {})[edit_type] = {
+            return {
                 "pair_count": float(n),
                 "cfs": round(flips / n, 4),
                 "stubbornness_rate": round(stubborn / n, 4),
             }
 
+        out: dict[str, dict[str, Any]] = {}
+        overall_by_model: dict[str, list[tuple[EvalResult, EvalResult]]] = defaultdict(list)
+        for (model_id, edit_type), pairs in sorted(by_model_edit.items()):
+            overall_by_model[model_id].extend(pairs)
+            out.setdefault(model_id, {})[edit_type] = _score_pairs(pairs)
+
         for model_id, pairs in overall_by_model.items():
-            n = len(pairs)
-            flips = sum(
-                1 for b, e in pairs if b.primary_score >= 1.0 and e.primary_score >= 1.0
-            )
-            stubborn = sum(
-                1
-                for b, e in pairs
-                if b.parse_success and e.parse_success and b.parsed_json == e.parsed_json
-            )
-            out.setdefault(model_id, {})["OVERALL"] = {
-                "pair_count": float(n),
-                "cfs": round(flips / n, 4),
-                "stubbornness_rate": round(stubborn / n, 4),
-            }
+            out.setdefault(model_id, {})["OVERALL"] = _score_pairs(pairs)
 
         return out
 
@@ -104,7 +95,9 @@ class MetricsAggregator:
             )
             diagram_crossings: dict[str, int] = {}
             for d in ds.diagrams:
-                m_path = Path(str(d.manifest_path).replace("\\", "/"))
+                m_path = resolve_manifest_asset(
+                    d.manifest_path, mp.parent, diagram_id=d.diagram_id
+                )
                 if m_path.exists():
                     m_data = json.loads(m_path.read_text(encoding="utf-8"))
                     diagram_crossings[d.diagram_id] = int(

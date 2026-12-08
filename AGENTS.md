@@ -32,8 +32,9 @@ valvecheck/
 │   └── results/                    # Per-run eval outputs: pid_<tier>_<seed>_results/
 ├── src/valvecheck/
 │   ├── __init__.py
-│   ├── cli.py                      # Typer + Rich CLI (`generate`, `validate`, `evaluate`, `run-all`)
+│   ├── cli.py                      # Typer + Rich CLI (`generate`, `validate`, `evaluate`, `run-all`, `viewer`)
 │   ├── config.py                   # Strict YAML loader (`load_config`, `require_config`, `get_config_optional`)
+│   ├── paths.py                    # Cross-platform manifest asset path resolution (`resolve_manifest_asset`)
 │   ├── schemas.py                  # Pydantic v4 contracts (nodes, edges, graph, manifest, tasks, eval, audit)
 │   ├── dexpi/
 │   │   └── semantic.py             # DEXPI 2.0.1 construction, round-trip validation, projection, interface binding
@@ -64,10 +65,10 @@ valvecheck/
 │   │   ├── charts.py               # `ChartBuilder` (4 Matplotlib PNG charts)
 │   │   └── generator.py            # `ReportGenerator` (`diagnostic_report.md`, `failure_gallery.md`, `task_gallery.md`)
 │   └── viewer/
-│       ├── server.py               # Read-only stdlib HTTP server & JSON API (`ViewerDataStore`, `dispatch_request`)
-│       └── static/                 # Vanilla HTML/CSS/JS demo viewer (`index.html`, `styles.css`, `app.js`)
-├── tests/                          # 73 pytest tests across 6 test modules
-├── Dockerfile                      # python:3.11-slim + cairo/pango/dejavu + editable install
+│       ├── server.py               # Stdlib HTTP server, JSON API & background JobManager (`ViewerDataStore`, `JobManager`, `dispatch_request`, `dispatch_post_request`)
+│       └── static/                 # Vanilla HTML/CSS/JS Web UI (`index.html`, `styles.css`, `app.js`)
+├── tests/                          # Pytest suite across 7 test modules
+├── Dockerfile                      # python:3.12-slim + fonts-dejavu-core + editable install
 ├── docker-compose.yml              # Mounts ./outputs and ./configs, loads .env
 ├── pyproject.toml                  # Package metadata, dependencies, `valvecheck` entry point, pytest config
 └── requirements.txt
@@ -245,7 +246,7 @@ Entry point: `valvecheck` (`src/valvecheck/cli.py`). Default config: `configs/de
 | `valvecheck validate` | `--config`, `--dataset` (file or dir) | Runs `SVGAuditor` across resolved manifests (hashes, `layout.audit`, `verify_svg_agreement`). Exits non-zero on failure. |
 | `valvecheck evaluate` | `--config`, `--dataset`, `--output`, `--rpm`, `--max-calls`, `--retry true\|false` | Runs `EvalRunner` over enabled models (`enabled: true` in YAML), writes `eval_results.jsonl`, and auto-generates reports + charts. |
 | `valvecheck run-all` | `--config`, `--seed`, `--tier`, `--max-calls`, `--retry true\|false` | End-to-end `generate` -> `validate` -> `evaluate` (with reports). |
-| `valvecheck viewer` | `--config`, `--diagrams`, `--results`, `--host`, `--port`, `--no-open` | Launches a read-only local Web UI (`http://127.0.0.1:8765`) for demoing leaderboards, counterfactual pairs, tasks, and diagrams. |
+| `valvecheck viewer` | `--config`, `--diagrams`, `--results`, `--host`, `--port`, `--no-open` | Launches the local Web UI (`http://127.0.0.1:8765`) for generating, validating, evaluating, and inspecting runs. |
 
 ### YAML Config Schema (`configs/default_config.yaml`)
 - Top-level: `seed`, `output_dir`.
@@ -265,13 +266,14 @@ pip install -e .
 pytest -v
 ```
 
-### Test Suite Coverage (73 tests)
+### Test Suite Coverage (7 test modules)
 - `tests/test_generator_pipeline.py` — DEXPI validation/reload, projection invariants, all 9 composition families, motif interface binding, determinism, layout/crossing/arrow/label/hop audits, visible-SVG mutation rejection, font-locking.
 - `tests/test_solver.py` — `FlowEngine`, `FaultEngine`, `SignalEngine` semantics.
 - `tests/test_mutator.py` — `VALVE_STATE_FLIP` reachability inversion & pixel-locality verification.
 - `tests/test_renderer.py` — Dataset generation, tasks/pairs, `SVGAuditor`, CLI `generate`/`validate`/`evaluate --max-calls 0`.
 - `tests/test_grader.py` — `ResponseCache` + `request_logs`, `DeterministicGrader`, `EvalRunner` throttling/caching/blind baseline/reasoning streams, CLI multi-manifest evaluation.
 - `tests/test_report.py` — `MetricsAggregator`, `ChartBuilder`, `ReportGenerator`, CLI help/validation UX.
+- `tests/test_viewer.py` — `ViewerDataStore`, HTTP GET/POST routing, path-traversal rejection, `JobManager` generate/validate/evaluate/cancel flows.
 
 ### Common Extension Checklists
 - **Adding a new symbol or node type:** Update `schemas.py` (`NodeType` + type sets), `generator/motifs.py` (`DEXPI_TYPES`, `PREFIX`), `dexpi/semantic.py` (`CLASSES`/`INSTRUMENTS`), `renderer/symbols.py` (`SYMBOL_SPECS`, `glyph()`), `renderer/layout.py` (`LEGEND_SYMBOL_ITEMS`), and `renderer/render.py:verify_svg_agreement()`.

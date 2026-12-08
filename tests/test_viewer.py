@@ -394,3 +394,78 @@ def test_viewer_job_endpoints_generate_validate_evaluate(tmp_path: Path) -> None
     assert not (tmp_path / "diagrams" / "pid_easy_42").exists()
     assert not (tmp_path / "results" / "pid_easy_42_results").exists()
     assert store.list_runs() == []
+
+
+def test_viewer_relocated_manifest_and_input_validation(tmp_path: Path) -> None:
+    import shutil
+    from valvecheck.viewer import JobManager, dispatch_post_request
+
+    orig = tmp_path / "orig"
+    generate_dataset(tiers=["easy"], seed=42, diagrams_per_tier=1, output_dir=orig)
+    diagrams_root = tmp_path / "moved_diagrams"
+    diagrams_root.mkdir(parents=True, exist_ok=True)
+    moved_run = diagrams_root / "pid_easy_42"
+    shutil.move(str(orig / "pid_easy_42"), str(moved_run))
+
+    # Rewrite manifest paths with stale Windows backslashes to simulate cross-OS relocation
+    mp = moved_run / "manifest.json"
+    raw = json.loads(mp.read_text(encoding="utf-8"))
+    for d in raw["diagrams"]:
+        role = "edit" if "__cf_" in d["diagram_id"] else "base"
+        did = d["diagram_id"]
+        d["manifest_path"] = f"outputs\\diagrams\\pid_easy_42\\{role}\\{did}.manifest.json"
+        d["graph_path"] = f"outputs\\diagrams\\pid_easy_42\\{role}\\artifacts\\{did}.graph.json"
+        d["png_path"] = f"outputs\\diagrams\\pid_easy_42\\{role}\\{did}.png"
+        d["svg_path"] = f"outputs\\diagrams\\pid_easy_42\\{role}\\artifacts\\{did}.svg"
+    for t in raw["tasks"]:
+        role = "edit" if "__cf_" in t["diagram_id"] else "base"
+        t["image_path"] = f"outputs\\diagrams\\pid_easy_42\\{role}\\{t['diagram_id']}.png"
+    mp.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+
+    store = ViewerDataStore(diagrams_dir=diagrams_root, results_dir=tmp_path / "results")
+    run_data = store.load_run("pid_easy_42")
+    assert run_data is not None
+    assert all(d["png_url"] is not None for d in run_data["diagrams"])
+    assert all(t["image_url"] is not None for t in run_data["tasks"])
+    assert len(run_data["pairs"]) == 1
+    assert run_data["pairs"][0]["edit_bbox_viewbox"] is not None
+
+    # Invalid numeric parameters rejected with HTTP 400
+    jobs = JobManager(store=store)
+    for path, body_obj in [
+        ("/api/jobs/generate", {"seed": True, "tier": "easy"}),
+        (
+            "/api/jobs/evaluate",
+            {
+                "run_name": "pid_easy_42",
+                "models": [{"provider": "local", "model_id": "m"}],
+                "rpm": -5,
+            },
+        ),
+        (
+            "/api/jobs/evaluate",
+            {
+                "run_name": "pid_easy_42",
+                "models": [{"provider": "local", "model_id": "m"}],
+                "temperature": 3.5,
+            },
+        ),
+        (
+            "/api/jobs/evaluate",
+            {
+                "run_name": "pid_easy_42",
+                "models": [{"provider": "local", "model_id": "m"}],
+                "max_output_tokens": 0,
+            },
+        ),
+        (
+            "/api/jobs/evaluate",
+            {
+                "run_name": "pid_easy_42",
+                "models": [{"provider": "local", "model_id": "m"}],
+                "max_calls": -1,
+            },
+        ),
+    ]:
+        status, _, _ = dispatch_post_request(store, jobs, path, json.dumps(body_obj).encode("utf-8"))
+        assert status == 400, f"Expected 400 for {path} {body_obj}, got {status}"

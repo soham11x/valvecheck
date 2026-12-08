@@ -194,10 +194,10 @@ def generate(
 
     try:
         if tier is not None:
-            tier_label, resolved_tiers = resolve_tiers(tier[-1])
+            _, resolved_tiers = resolve_tiers(tier[-1])
         else:
             raw_tier = _cfg_require(cfg, "dataset", "tier")
-            tier_label, resolved_tiers = resolve_tiers(raw_tier)
+            _, resolved_tiers = resolve_tiers(raw_tier)
     except ValueError as exc:
         raise typer.BadParameter(str(exc), param_hint="--tier") from exc
 
@@ -308,7 +308,18 @@ def validate(
         except (OSError, json.JSONDecodeError) as exc:
             console.print(f"[red]Validation error:[/red] Failed to parse manifest [bold]{target}[/bold]: {exc}")
             raise typer.Exit(code=1) from exc
-        total_bundles += len(manifest_data["diagrams"]) if "diagrams" in manifest_data else 1
+        if not isinstance(manifest_data, dict):
+            console.print(f"[red]Validation error:[/red] Manifest [bold]{target}[/bold] must be a JSON object.")
+            raise typer.Exit(code=1)
+        if "diagrams" in manifest_data:
+            if not isinstance(manifest_data["diagrams"], list):
+                console.print(
+                    f"[red]Validation error:[/red] Manifest [bold]{target}[/bold] has non-list 'diagrams' field."
+                )
+                raise typer.Exit(code=1)
+            total_bundles += len(manifest_data["diagrams"])
+        else:
+            total_bundles += 1
 
     if total_bundles == 0:
         console.print("[yellow]Validation error:[/yellow] Manifest contains 0 diagrams.")
@@ -409,13 +420,13 @@ def evaluate(
     out_root = Path(_cfg_require(cfg, "output_dir"))
 
     raw_models = _cfg_require(cfg, "evaluation", "models")
-    if not raw_models:
+    if not isinstance(raw_models, list) or not raw_models:
         raise typer.BadParameter("No models configured under evaluation.models")
     models = []
     for entry in raw_models:
-        if "enabled" not in entry or not isinstance(entry["enabled"], bool):
+        if not isinstance(entry, dict) or "enabled" not in entry or not isinstance(entry["enabled"], bool):
             raise typer.BadParameter(
-                f"Each entry in evaluation.models must set 'enabled: true|false' (got {entry!r})"
+                f"Each entry in evaluation.models must be a mapping setting 'enabled: true|false' (got {entry!r})"
             )
         if entry["enabled"]:
             models.append(entry)
@@ -484,7 +495,7 @@ def evaluate(
                     uncached_n = int(event["uncached"])
                     models_lbl = ", ".join(event.get("models", []))
                     blind_lbl = "enabled" if include_blind else "disabled"
-                    retry_lbl = "on (max 4)" if resolved_retry else "off (skip on error)"
+                    retry_lbl = "on (max 4)" if resolved_retry else "off (stop on error)"
                     progress.console.print(
                         f"[bold cyan]Starting ValveCheck evaluation[/bold cyan] "
                         f"[dim]({mp.parent.name}) |[/dim] total tasks: [bold]{total}[/bold] "

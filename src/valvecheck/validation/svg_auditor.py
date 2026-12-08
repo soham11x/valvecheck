@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Callable
 
+from valvecheck.paths import resolve_manifest_asset
 from valvecheck.renderer.layout import LayoutValidationError, audit as audit_layout
 from valvecheck.renderer.render import verify_svg_agreement
 from valvecheck.schemas import AuditIssue, AuditReport
@@ -138,8 +139,10 @@ class SVGAuditor:
         from PIL import Image
 
         issues: list[AuditIssue] = []
-        img_a = np.asarray(Image.open(base_png).convert("RGB"))
-        img_b = np.asarray(Image.open(edit_png).convert("RGB"))
+        with Image.open(base_png) as im_a:
+            img_a = np.asarray(im_a.convert("RGB"))
+        with Image.open(edit_png) as im_b:
+            img_b = np.asarray(im_b.convert("RGB"))
 
         if img_a.shape != img_b.shape:
             issues.append(
@@ -198,14 +201,12 @@ class SVGAuditor:
             # Support either a single per-diagram manifest or a dataset-level manifest
             if "diagrams" in data:
                 for d in data["diagrams"]:
-                    mp = Path(str(d["manifest_path"]).replace("\\", "/"))
-                    if not mp.is_file():
-                        did = d.get("diagram_id", "")
-                        for sub in ("base", "edit", did):
-                            alt = dataset_manifest_path.parent / sub / f"{did}.manifest.json"
-                            if alt.is_file():
-                                mp = alt
-                                break
+                    did = d.get("diagram_id", "")
+                    mp = resolve_manifest_asset(
+                        d["manifest_path"],
+                        dataset_manifest_path.parent,
+                        diagram_id=did or None,
+                    )
                     entries.append(
                         {
                             "manifest_path": mp,

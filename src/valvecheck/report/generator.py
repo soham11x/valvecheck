@@ -24,6 +24,10 @@ def _fmt_pct(val: float | None) -> str:
     return f"{val * 100:.1f}%"
 
 
+def _snippet(raw: str, limit: int = 160) -> str:
+    return raw[:limit].replace("\r", "").replace("\n", " ").replace("`", "'")
+
+
 class ReportGenerator:
     def __init__(
         self,
@@ -248,7 +252,7 @@ class ReportGenerator:
                 lines.append(f"- **Ground Truth:** `{json.dumps(task.ground_truth)}`")
                 img = task.image_path
                 lines.append(f"- **Image:** `{img}`")
-            lines.append(f"- **Predicted JSON:** `{json.dumps(f.parsed_json)}` (raw: `{f.raw_response[:160]}`)")
+            lines.append(f"- **Predicted JSON:** `{json.dumps(f.parsed_json)}` (raw: `{_snippet(f.raw_response)}`)")
             if f.pair_id is not None:
                 other_role = PairRole.EDIT if f.pair_role == PairRole.BASE else PairRole.BASE
                 other = by_pair.get((f.model_id, f.pair_id, other_role))
@@ -296,7 +300,7 @@ class ReportGenerator:
                 lines.append(f"- **Question:** {task.question}")
                 lines.append(f"- **Ground Truth:** `{json.dumps(task.ground_truth)}`")
                 lines.append(f"- **Image:** `{task.image_path}`")
-            lines.append(f"- **Predicted JSON:** `{json.dumps(r.parsed_json)}` (raw: `{r.raw_response[:160]}`)")
+            lines.append(f"- **Predicted JSON:** `{json.dumps(r.parsed_json)}` (raw: `{_snippet(r.raw_response)}`)")
             blind = blind_by_key.get((r.model_id, r.task_id))
             if blind is not None:
                 lines.append(

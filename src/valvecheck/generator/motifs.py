@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 
 from pydexpi import pydexpi_classes as dex
 
+from valvecheck.schemas import EQUIPMENT_NODE_TYPES
+
 MOTIF_LIBRARY_VERSION = "3.0.0"
 
 DEXPI_TYPES = {
@@ -23,7 +25,7 @@ DEXPI_TYPES = {
     "relief": dex.SpringLoadedGlobeSafetyValve,
 }
 
-EQUIPMENT = {"tank", "vessel", "pump", "exchanger"}
+EQUIPMENT = EQUIPMENT_NODE_TYPES
 
 PREFIX = dict(
     tank="TK",
